@@ -1,10 +1,125 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Title</title>
-</head>
-<body>
 
-</body>
-</html>
+{% extends "layout/base.html" %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <h2>Book an Appointment</h2>
+    <p class="text-muted">Select a doctor and an available appointment time.</p>
+
+    <form method="POST" action="{{ url_for('patient.book_appointment') }}">
+
+        <div class="mb-3">
+            <label class="form-label">Select Doctor</label>
+            <select name="doctor_id" id="doctor_id" class="form-select" required>
+                <option value="">Choose Doctor</option>
+
+                {% for doctor in doctors %}
+                <option value="{{ doctor.id }}">
+                    Dr. {{ doctor.user.full_name }} -
+                    {{ doctor.specialization }}
+                    ({{ doctor.department.name }})
+                </option>
+                {% endfor %}
+
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Appointment Date</label>
+            <input
+                type="date"
+                name="appointment_date"
+                class="form-control"
+                min="{{ now_date }}"
+                required
+            >
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Available Time</label>
+            <select
+                name="appointment_time"
+                id="appointment_time"
+                class="form-select"
+                required
+                disabled
+            >
+                <option value="">First select a doctor</option>
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Visit Type</label>
+            <select name="visit_type" class="form-select" required>
+                <option value="OPD">OPD</option>
+                <option value="Follow-up">Follow-up</option>
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Reason for Appointment</label>
+            <textarea
+                name="reason"
+                class="form-control"
+                rows="3"
+                required
+            ></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Book Appointment
+        </button>
+
+        <a href="{{ url_for('patient.appointments') }}"
+           class="btn btn-secondary">
+            Cancel
+        </a>
+
+    </form>
+</div>
+
+<script>
+    const doctorSlots = {{ doctor_slots | tojson }};
+    const doctorSelect = document.getElementById("doctor_id");
+    const timeSelect = document.getElementById("appointment_time");
+
+    doctorSelect.addEventListener("change", function () {
+
+        const doctorId = this.value;
+        timeSelect.innerHTML = "";
+
+        if (!doctorId) {
+            timeSelect.disabled = true;
+            timeSelect.add(new Option("First select a doctor", ""));
+            return;
+        }
+
+        const slots = doctorSlots[doctorId] || [];
+
+        if (slots.length === 0) {
+            timeSelect.disabled = true;
+            timeSelect.add(new Option("No available times", ""));
+            return;
+        }
+
+        timeSelect.disabled = false;
+        timeSelect.add(new Option("Select appointment time", ""));
+
+        slots.forEach(function(slot) {
+            const [hour, minute] = slot.split(":").map(Number);
+            const suffix = hour >= 12 ? "PM" : "AM";
+            const displayHour = hour % 12 || 12;
+
+            const label =
+                displayHour + ":" +
+                String(minute).padStart(2, "0") +
+                " " + suffix;
+
+            timeSelect.add(new Option(label, slot));
+        });
+    });
+</script>
+
+{% endblock %}
