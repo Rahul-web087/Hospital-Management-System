@@ -3,16 +3,29 @@
 
 {% block content %}
 
-<div class="container mt-4">
+<div class="container mt-4 mb-4">
 
     <h2>Book an Appointment</h2>
-    <p class="text-muted">Select a doctor and an available appointment time.</p>
+    <p class="text-muted">
+        Select a doctor, available date and appointment time.
+    </p>
 
-    <form method="POST" action="{{ url_for('patient.book_appointment') }}">
+    <form method="POST"
+          action="{{ url_for('patient.book_appointment') }}">
 
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <!-- Doctor -->
         <div class="mb-3">
             <label class="form-label">Select Doctor</label>
-            <select name="doctor_id" id="doctor_id" class="form-select" required>
+
+            <select name="doctor_id"
+                    id="doctor_id"
+                    class="form-select"
+                    required>
+
                 <option value="">Choose Doctor</option>
 
                 {% for doctor in doctors %}
@@ -26,48 +39,62 @@
             </select>
         </div>
 
+        <!-- Appointment Date -->
         <div class="mb-3">
             <label class="form-label">Appointment Date</label>
-            <input
-                type="date"
-                name="appointment_date"
-                class="form-control"
-                min="{{ now_date }}"
-                required
-            >
+
+            <select name="appointment_date"
+                    id="appointment_date"
+                    class="form-select"
+                    required
+                    disabled>
+
+                <option value="">First select a doctor</option>
+
+            </select>
         </div>
 
+        <!-- Appointment Time -->
         <div class="mb-3">
             <label class="form-label">Available Time</label>
-            <select
-                name="appointment_time"
-                id="appointment_time"
-                class="form-select"
-                required
-                disabled
-            >
-                <option value="">First select a doctor</option>
+
+            <select name="appointment_time"
+                    id="appointment_time"
+                    class="form-select"
+                    required
+                    disabled>
+
+                <option value="">First select a date</option>
+
             </select>
         </div>
 
+        <!-- Visit Type -->
         <div class="mb-3">
             <label class="form-label">Visit Type</label>
-            <select name="visit_type" class="form-select" required>
+
+            <select name="visit_type"
+                    class="form-select"
+                    required>
+
                 <option value="OPD">OPD</option>
                 <option value="Follow-up">Follow-up</option>
+
             </select>
         </div>
 
+        <!-- Reason -->
         <div class="mb-3">
             <label class="form-label">Reason for Appointment</label>
-            <textarea
-                name="reason"
-                class="form-control"
-                rows="3"
-                required
-            ></textarea>
+
+            <textarea name="reason"
+                      class="form-control"
+                      rows="3"
+                      placeholder="Enter reason for appointment"
+                      required></textarea>
         </div>
 
+        <!-- Buttons -->
         <button type="submit" class="btn btn-primary">
             Book Appointment
         </button>
@@ -78,37 +105,144 @@
         </a>
 
     </form>
+
 </div>
 
 <script>
+    // Availability data from Flask
+    const doctorDates = {{ doctor_dates | tojson }};
     const doctorSlots = {{ doctor_slots | tojson }};
+    const doctorBookedSlots = {{ doctor_booked_slots | tojson }};
+
     const doctorSelect = document.getElementById("doctor_id");
+    const dateSelect = document.getElementById("appointment_date");
     const timeSelect = document.getElementById("appointment_time");
 
+    // Today's date
+    const today = "{{ now_date }}";
+
+    function resetDate() {
+        dateSelect.innerHTML = "";
+        dateSelect.add(new Option("First select a doctor", ""));
+        dateSelect.disabled = true;
+    }
+
+    function resetTime() {
+        timeSelect.innerHTML = "";
+        timeSelect.add(new Option("First select a date", ""));
+        timeSelect.disabled = true;
+    }
+
+    // Doctor selection
     doctorSelect.addEventListener("change", function () {
 
         const doctorId = this.value;
-        timeSelect.innerHTML = "";
+
+        resetDate();
+        resetTime();
 
         if (!doctorId) {
-            timeSelect.disabled = true;
-            timeSelect.add(new Option("First select a doctor", ""));
             return;
         }
 
-        const slots = doctorSlots[doctorId] || [];
+        const dates = doctorDates[doctorId] || [];
 
-        if (slots.length === 0) {
-            timeSelect.disabled = true;
-            timeSelect.add(new Option("No available times", ""));
+        if (dates.length === 0) {
+            dateSelect.innerHTML = "";
+            dateSelect.add(
+                new Option("No available dates", "")
+            );
             return;
         }
 
-        timeSelect.disabled = false;
-        timeSelect.add(new Option("Select appointment time", ""));
+        dateSelect.innerHTML = "";
+        dateSelect.add(
+            new Option("Select appointment date", "")
+        );
 
-        slots.forEach(function(slot) {
+        dates.forEach(function(dateValue) {
+
+            const dateObject = new Date(
+                dateValue + "T00:00:00"
+            );
+
+            const formattedDate = dateObject.toLocaleDateString(
+                "en-IN",
+                {
+                    weekday: "long",
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric"
+                }
+            );
+
+            dateSelect.add(
+                new Option(formattedDate, dateValue)
+            );
+
+        });
+
+        dateSelect.disabled = false;
+    });
+
+    // Date selection
+    dateSelect.addEventListener("change", function () {
+
+        const doctorId = doctorSelect.value;
+        const selectedDate = this.value;
+
+        resetTime();
+
+        if (!doctorId || !selectedDate) {
+            return;
+        }
+
+        const allSlots = doctorSlots[doctorId] || [];
+
+        const bookedSlots =
+            doctorBookedSlots[doctorId]?.[selectedDate] || [];
+
+        const availableSlots = allSlots.filter(
+            slot => !bookedSlots.includes(slot)
+        );
+
+        // Remove past times when booking for today.
+        const now = new Date();
+
+        const currentTime =
+            String(now.getHours()).padStart(2, "0") +
+            ":" +
+            String(now.getMinutes()).padStart(2, "0");
+
+        const finalSlots = availableSlots.filter(function(slot) {
+
+            if (selectedDate === today) {
+                return slot > currentTime;
+            }
+
+            return true;
+
+        });
+
+        timeSelect.innerHTML = "";
+
+        if (finalSlots.length === 0) {
+
+            timeSelect.add(
+                new Option("No available slots for this date", "")
+            );
+
+            return;
+        }
+
+        timeSelect.add(
+            new Option("Select appointment time", "")
+        );
+
+        finalSlots.forEach(function(slot) {
+
             const [hour, minute] = slot.split(":").map(Number);
+
             const suffix = hour >= 12 ? "PM" : "AM";
             const displayHour = hour % 12 || 12;
 
@@ -117,8 +251,14 @@
                 String(minute).padStart(2, "0") +
                 " " + suffix;
 
-            timeSelect.add(new Option(label, slot));
+            timeSelect.add(
+                new Option(label, slot)
+            );
+
         });
+
+        timeSelect.disabled = false;
+
     });
 </script>
 

@@ -1,3 +1,4 @@
+
 {% extends "layout/base.html" %}
 
 {% block title %}
@@ -17,11 +18,8 @@ Edit Patient
                 <div class="card-header bg-warning text-dark">
 
                     <h3 class="mb-0">
-
                         <i class="fas fa-user-edit me-2"></i>
-
                         Edit Patient
-
                     </h3>
 
                 </div>
@@ -31,12 +29,15 @@ Edit Patient
                     <form method="POST"
                           enctype="multipart/form-data">
 
+                        <!-- CSRF Protection Token -->
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
                         <!-- Personal Information -->
 
                         <h5 class="text-primary mb-3">
-
                             Personal Information
-
                         </h5>
 
                         <div class="row">
@@ -48,7 +49,8 @@ Edit Patient
                                     src="{{ url_for('static', filename='uploads/patients/' + patient.photo) }}"
                                     class="rounded-circle border shadow"
                                     width="170"
-                                    height="170">
+                                    height="170"
+                                    alt="Patient Photo">
 
                                 <div class="mt-3">
 
@@ -56,7 +58,8 @@ Edit Patient
                                         type="file"
                                         name="photo"
                                         id="photo"
-                                        class="form-control">
+                                        class="form-control"
+                                        accept="image/*">
 
                                 </div>
 
@@ -69,9 +72,7 @@ Edit Patient
                                     <div class="col-md-6 mb-3">
 
                                         <label class="form-label">
-
                                             Full Name
-
                                         </label>
 
                                         <input
@@ -86,9 +87,7 @@ Edit Patient
                                     <div class="col-md-6 mb-3">
 
                                         <label class="form-label">
-
                                             Email
-
                                         </label>
 
                                         <input
@@ -103,9 +102,7 @@ Edit Patient
                                     <div class="col-md-6 mb-3">
 
                                         <label class="form-label">
-
                                             Phone
-
                                         </label>
 
                                         <input
@@ -119,9 +116,7 @@ Edit Patient
                                     <div class="col-md-6 mb-3">
 
                                         <label class="form-label">
-
                                             Gender
-
                                         </label>
 
                                         <select
@@ -129,21 +124,21 @@ Edit Patient
                                             name="gender">
 
                                             <option value="Male"
-                                                {% if patient.user.gender=="Male" %}
+                                                {% if patient.user.gender == "Male" %}
                                                 selected
                                                 {% endif %}>
                                                 Male
                                             </option>
 
                                             <option value="Female"
-                                                {% if patient.user.gender=="Female" %}
+                                                {% if patient.user.gender == "Female" %}
                                                 selected
                                                 {% endif %}>
                                                 Female
                                             </option>
 
                                             <option value="Other"
-                                                {% if patient.user.gender=="Other" %}
+                                                {% if patient.user.gender == "Other" %}
                                                 selected
                                                 {% endif %}>
                                                 Other
@@ -156,46 +151,37 @@ Edit Patient
                                     <div class="col-md-6 mb-3">
 
                                         <label class="form-label">
-
                                             Date of Birth
-
                                         </label>
 
                                         <input
                                             type="date"
                                             class="form-control"
                                             name="date_of_birth"
-                                            value="{{ patient.user.date_of_birth }}">
+                                            value="{{ patient.user.date_of_birth.strftime('%Y-%m-%d') if patient.user.date_of_birth else '' }}">
 
                                     </div>
 
                                     <div class="col-md-6 mb-3">
 
                                         <label class="form-label">
-
                                             Blood Group
-
                                         </label>
 
                                         <select
                                             class="form-select"
                                             name="blood_group">
 
-                                            <option value="A+" {% if patient.blood_group=="A+" %}selected{% endif %}>A+</option>
+                                            <option value="">Select Blood Group</option>
 
-                                            <option value="A-" {% if patient.blood_group=="A-" %}selected{% endif %}>A-</option>
-
-                                            <option value="B+" {% if patient.blood_group=="B+" %}selected{% endif %}>B+</option>
-
-                                            <option value="B-" {% if patient.blood_group=="B-" %}selected{% endif %}>B-</option>
-
-                                            <option value="AB+" {% if patient.blood_group=="AB+" %}selected{% endif %}>AB+</option>
-
-                                            <option value="AB-" {% if patient.blood_group=="AB-" %}selected{% endif %}>AB-</option>
-
-                                            <option value="O+" {% if patient.blood_group=="O+" %}selected{% endif %}>O+</option>
-
-                                            <option value="O-" {% if patient.blood_group=="O-" %}selected{% endif %}>O-</option>
+                                            <option value="A+" {% if patient.blood_group == "A+" %}selected{% endif %}>A+</option>
+                                            <option value="A-" {% if patient.blood_group == "A-" %}selected{% endif %}>A-</option>
+                                            <option value="B+" {% if patient.blood_group == "B+" %}selected{% endif %}>B+</option>
+                                            <option value="B-" {% if patient.blood_group == "B-" %}selected{% endif %}>B-</option>
+                                            <option value="AB+" {% if patient.blood_group == "AB+" %}selected{% endif %}>AB+</option>
+                                            <option value="AB-" {% if patient.blood_group == "AB-" %}selected{% endif %}>AB-</option>
+                                            <option value="O+" {% if patient.blood_group == "O+" %}selected{% endif %}>O+</option>
+                                            <option value="O-" {% if patient.blood_group == "O-" %}selected{% endif %}>O-</option>
 
                                         </select>
 
@@ -204,15 +190,13 @@ Edit Patient
                                     <div class="col-12 mb-4">
 
                                         <label class="form-label">
-
                                             Address
-
                                         </label>
 
                                         <textarea
                                             class="form-control"
                                             rows="3"
-                                            name="address">{{ patient.user.address }}</textarea>
+                                            name="address">{{ patient.user.address or '' }}</textarea>
 
                                     </div>
 
@@ -223,14 +207,11 @@ Edit Patient
                         </div>
 
                         <hr class="my-4">
-                                                <!-- ===================== -->
+
                         <!-- Emergency Contact -->
-                        <!-- ===================== -->
 
                         <h5 class="text-primary mb-3">
-
                             Emergency Contact
-
                         </h5>
 
                         <div class="row">
@@ -238,32 +219,28 @@ Edit Patient
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Emergency Contact Name
-
                                 </label>
 
                                 <input
                                     type="text"
                                     class="form-control"
                                     name="emergency_contact"
-                                    value="{{ patient.emergency_contact }}">
+                                    value="{{ patient.emergency_contact or '' }}">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Emergency Contact Number
-
                                 </label>
 
                                 <input
                                     type="text"
                                     class="form-control"
                                     name="emergency_phone"
-                                    value="{{ patient.emergency_phone }}">
+                                    value="{{ patient.emergency_phone or '' }}">
 
                             </div>
 
@@ -271,14 +248,10 @@ Edit Patient
 
                         <hr class="my-4">
 
-                        <!-- ===================== -->
                         <!-- Medical Information -->
-                        <!-- ===================== -->
 
                         <h5 class="text-primary mb-3">
-
                             Medical Information
-
                         </h5>
 
                         <div class="row">
@@ -286,30 +259,26 @@ Edit Patient
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Medical History
-
                                 </label>
 
                                 <textarea
                                     class="form-control"
                                     rows="5"
-                                    name="medical_history">{{ patient.medical_history }}</textarea>
+                                    name="medical_history">{{ patient.medical_history or '' }}</textarea>
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Allergies
-
                                 </label>
 
                                 <textarea
                                     class="form-control"
                                     rows="5"
-                                    name="allergies">{{ patient.allergies }}</textarea>
+                                    name="allergies">{{ patient.allergies or '' }}</textarea>
 
                             </div>
 
@@ -317,14 +286,10 @@ Edit Patient
 
                         <hr class="my-4">
 
-                        <!-- ===================== -->
-                        <!-- Insurance -->
-                        <!-- ===================== -->
+                        <!-- Insurance Details -->
 
                         <h5 class="text-primary mb-3">
-
                             Insurance Details
-
                         </h5>
 
                         <div class="row">
@@ -332,32 +297,28 @@ Edit Patient
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Insurance Provider
-
                                 </label>
 
                                 <input
                                     type="text"
                                     class="form-control"
                                     name="insurance_provider"
-                                    value="{{ patient.insurance_provider }}">
+                                    value="{{ patient.insurance_provider or '' }}">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Insurance Number
-
                                 </label>
 
                                 <input
                                     type="text"
                                     class="form-control"
                                     name="insurance_number"
-                                    value="{{ patient.insurance_number }}">
+                                    value="{{ patient.insurance_number or '' }}">
 
                             </div>
 
@@ -365,42 +326,32 @@ Edit Patient
 
                         <hr class="my-4">
 
-                        <!-- ===================== -->
-                        <!-- Status -->
-                        <!-- ===================== -->
+                        <!-- Patient Status -->
 
                         <div class="row">
 
                             <div class="col-md-4 mb-4">
 
                                 <label class="form-label">
-
                                     Patient Status
-
                                 </label>
 
                                 <select
                                     class="form-select"
                                     name="status">
 
-                                    <option
-                                        value="1"
+                                    <option value="1"
                                         {% if patient.status %}
                                         selected
                                         {% endif %}>
-
                                         Active
-
                                     </option>
 
-                                    <option
-                                        value="0"
+                                    <option value="0"
                                         {% if not patient.status %}
                                         selected
                                         {% endif %}>
-
                                         Inactive
-
                                     </option>
 
                                 </select>
@@ -418,7 +369,6 @@ Edit Patient
                                 class="btn btn-secondary">
 
                                 <i class="fas fa-arrow-left me-2"></i>
-
                                 Back
 
                             </a>
@@ -428,7 +378,6 @@ Edit Patient
                                 class="btn btn-warning">
 
                                 <i class="fas fa-save me-2"></i>
-
                                 Update Patient
 
                             </button>
@@ -446,15 +395,12 @@ Edit Patient
     </div>
 
 </div>
-<!-- ===================== -->
-<!-- JavaScript -->
-<!-- ===================== -->
+
+<!-- JavaScript: Patient Photo Preview -->
 
 <script>
 
-document
-.getElementById("photo")
-.addEventListener("change", function (e) {
+document.getElementById("photo").addEventListener("change", function (e) {
 
     const file = e.target.files[0];
 
@@ -464,9 +410,7 @@ document
 
         reader.onload = function (event) {
 
-            document
-            .getElementById("preview")
-            .src = event.target.result;
+            document.getElementById("preview").src = event.target.result;
 
         };
 

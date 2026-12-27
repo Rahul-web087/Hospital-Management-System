@@ -2,7 +2,7 @@ import os
 import re
 from datetime import datetime, date, time
 from uuid import uuid4
-
+import timedelta
 from flask import (
     Blueprint, render_template, request, redirect,
     url_for, flash, current_app
@@ -29,7 +29,15 @@ patient = Blueprint(
 # =====================================
 
 @patient.route("/")
+@login_required
 def list_patients():
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        flash("Access denied.", "danger")
+        return redirect(url_for("auth.login"))
 
     patients = Patient.query.order_by(
         Patient.id.desc()
@@ -46,7 +54,15 @@ def list_patients():
 # =====================================
 
 @patient.route("/profile/<int:id>")
+@login_required
 def profile(id):
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        flash("Access denied.", "danger")
+        return redirect(url_for("auth.login"))
 
     patient_data = Patient.query.get_or_404(id)
 
@@ -61,7 +77,14 @@ def profile(id):
 # =====================================
 
 @patient.route("/add", methods=["GET", "POST"])
+@login_required
 def add_patient():
+    if not current_user.has_role(
+            User.ROLE_ADMIN,
+            User.ROLE_RECEPTIONIST
+    ):
+        flash("Access denied.", "danger")
+        return redirect(url_for("auth.login"))
 
     if request.method == "POST":
 
@@ -182,9 +205,6 @@ def add_patient():
 # time slot added
 
 
-from datetime import datetime, date, time
-import re
-from uuid import uuid4
 
 
 
@@ -265,7 +285,14 @@ def generate_doctor_slots(available_time, interval=15):
 # =====================================
 
 @patient.route("/edit/<int:id>", methods=["GET", "POST"])
+@login_required
 def edit_patient(id):
+    if not current_user.has_role(
+            User.ROLE_ADMIN,
+            User.ROLE_RECEPTIONIST
+    ):
+        flash("Access denied.", "danger")
+        return redirect(url_for("auth.login"))
 
     patient_data = Patient.query.get_or_404(id)
 
@@ -435,8 +462,15 @@ def edit_patient(id):
 # Delete Patient
 # =====================================
 
-@patient.route("/delete/<int:id>")
+@patient.route("/delete/<int:id>", methods=["POST"])
+@login_required
 def delete_patient(id):
+    if not current_user.has_role(
+            User.ROLE_ADMIN,
+            User.ROLE_RECEPTIONIST
+    ):
+        flash("Access denied.", "danger")
+        return redirect(url_for("auth.login"))
 
     patient_data = Patient.query.get_or_404(id)
 
@@ -570,14 +604,179 @@ def appointments():
     )
 
 
-# booking route
+# ==========================================
+# APPOINTMENT BOOKING HELPERS
+# ==========================================
+
+def generate_doctor_slots(available_time, interval=15):
+    """
+    Generate appointment slots from doctor's available time.
+
+    Example:
+    9:00 AM to 1:00 PM
+    """
+
+    slots = []
+
+    if not available_time:
+        return slots
+
+    ranges = re.split(r"[\n,;]+", available_time)
+
+    def parse_clock(value):
+        value = value.strip().lower().replace(".", ":")
+
+        match = re.fullmatch(
+            r"(\d{1,2})(?::(\d{1,2}))?\s*(am|pm)",
+            value
+        )
+
+        if not match:
+            raise ValueError("Invalid availability time")
+
+        hour = int(match.group(1))
+        minute = int(match.group(2) or 0)
+        period = match.group(3).upper()
+
+        if hour < 1 or hour > 12 or minute > 59:
+            raise ValueError("Invalid time")
+
+        normalized = f"{hour}:{minute:02d} {period}"
+
+        return datetime.strptime(
+            normalized,
+            "%I:%M %p"
+        ).time()
+
+    for time_range in ranges:
+
+        match = re.fullmatch(
+            r"\s*(\d{1,2}(?::\d{1,2}|(?:\.\d{1,2}))?\s*[ap]m)"
+            r"\s+to\s+"
+            r"(\d{1,2}(?::\d{1,2}|(?:\.\d{1,2}))?\s*[ap]m)\s*",
+            time_range,
+            re.IGNORECASE
+        )
+
+        if not match:
+            continue
+
+        try:
+            start_time = parse_clock(match.group(1))
+            end_time = parse_clock(match.group(2))
+
+            start_minutes = (
+                start_time.hour * 60 + start_time.minute
+            )
+
+            end_minutes = (
+                end_time.hour * 60 + end_time.minute
+            )
+
+            if end_minutes < start_minutes:
+                continue
+
+            current = start_minutes
+
+            # Includes the ending time.
+            while current <= end_minutes:
+
+                slots.append(
+                    time(
+                        hour=current // 60,
+                        minute=current % 60
+                    )
+                )
+
+                current += interval
+
+        except ValueError:
+            continue
+
+    return sorted(set(slots))
 
 
+def get_doctor_available_days(available_days):
+    """
+    Convert doctor's available days into weekday numbers.
+
+    Monday = 0
+    Tuesday = 1
+    ...
+    Sunday = 6
+    """
+
+    if not available_days:
+        return set()
+
+    day_numbers = {
+        "monday": 0,
+        "tuesday": 1,
+        "wednesday": 2,
+        "thursday": 3,
+        "friday": 4,
+        "saturday": 5,
+        "sunday": 6
+    }
+
+    available = set()
+
+    for day in re.split(r"[,;/]+", available_days):
+
+        day = day.strip().lower()
+
+        for full_name, number in day_numbers.items():
+
+            if day in [full_name, full_name[:3]]:
+                available.add(number)
+                break
+
+    return available
+
+
+def generate_doctor_dates(
+    available_days,
+    start_date=None,
+    days_ahead=60
+):
+    """
+    Generate available appointment dates for the next 60 days.
+    """
+
+    allowed_days = get_doctor_available_days(
+        available_days
+    )
+
+    if not allowed_days:
+        return []
+
+    if start_date is None:
+        start_date = date.today()
+
+    available_dates = []
+
+    for offset in range(days_ahead + 1):
+
+        selected_date = start_date + timedelta(days=offset)
+
+        if selected_date.weekday() in allowed_days:
+
+            available_dates.append(
+                selected_date.isoformat()
+            )
+
+    return available_dates
+
+
+# ==========================================
+# BOOK APPOINTMENT
+# ==========================================
 
 @patient.route("/book-appointment", methods=["GET", "POST"])
 @login_required
 def book_appointment():
 
+    # Patient access only
     if not current_user.is_patient:
         flash("Access denied.", "danger")
         return redirect(url_for("auth.login"))
@@ -590,8 +789,10 @@ def book_appointment():
         flash("Patient profile not found.", "warning")
         return redirect(url_for("auth.login"))
 
+    # Get active doctors
     doctors = Doctor.query.join(
-        User, Doctor.user_id == User.id
+        User,
+        Doctor.user_id == User.id
     ).filter(
         Doctor.status.is_(True),
         User.is_active.is_(True)
@@ -599,89 +800,257 @@ def book_appointment():
         User.full_name
     ).all()
 
-    doctor_slots = {
-        str(doctor.id): [
+    # Prepare availability data
+    doctor_dates = {}
+    doctor_slots = {}
+    doctor_booked_slots = {}
+
+    today = date.today()
+    last_date = today + timedelta(days=60)
+
+    for doctor in doctors:
+
+        doctor_id = str(doctor.id)
+
+        # Generate available weekdays
+        doctor_dates[doctor_id] = generate_doctor_dates(
+            doctor.available_days,
+            start_date=today,
+            days_ahead=60
+        )
+
+        # Generate time slots
+        doctor_slots[doctor_id] = [
             slot.strftime("%H:%M")
             for slot in generate_doctor_slots(
                 doctor.available_time
             )
         ]
-        for doctor in doctors
-    }
+
+        # Find already booked appointments
+        booked_appointments = Appointment.query.filter(
+            Appointment.doctor_id == doctor.id,
+            Appointment.appointment_date >= today,
+            Appointment.appointment_date <= last_date,
+            Appointment.status.in_(
+                ["Pending", "Confirmed"]
+            )
+        ).all()
+
+        doctor_booked_slots[doctor_id] = {}
+
+        for appointment in booked_appointments:
+
+            booked_date = appointment.appointment_date.isoformat()
+
+            doctor_booked_slots[doctor_id].setdefault(
+                booked_date,
+                []
+            ).append(
+                appointment.appointment_time.strftime("%H:%M")
+            )
+
+    # ======================================
+    # POST: SAVE APPOINTMENT
+    # ======================================
 
     if request.method == "POST":
 
-        doctor_id = request.form.get("doctor_id", type=int)
-        appointment_date = request.form.get("appointment_date")
-        appointment_time = request.form.get("appointment_time")
-        visit_type = request.form.get("visit_type", "OPD")
-        reason = request.form.get("reason", "").strip()
+        doctor_id = request.form.get(
+            "doctor_id",
+            type=int
+        )
 
+        appointment_date = request.form.get(
+            "appointment_date",
+            ""
+        ).strip()
+
+        appointment_time = request.form.get(
+            "appointment_time",
+            ""
+        ).strip()
+
+        visit_type = request.form.get(
+            "visit_type",
+            "OPD"
+        )
+
+        reason = request.form.get(
+            "reason",
+            ""
+        ).strip()
+
+        # Validate doctor
         doctor = Doctor.query.filter_by(
             id=doctor_id,
             status=True
         ).first()
 
         if not doctor or not doctor.user.is_active:
-            flash("Please select a valid active doctor.", "danger")
-            return redirect(url_for("patient.book_appointment"))
 
+            flash(
+                "Please select a valid active doctor.",
+                "danger"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Validate date and time format
         try:
+
             selected_date = datetime.strptime(
-                appointment_date, "%Y-%m-%d"
+                appointment_date,
+                "%Y-%m-%d"
             ).date()
 
             selected_time = datetime.strptime(
-                appointment_time, "%H:%M"
+                appointment_time,
+                "%H:%M"
             ).time()
 
         except (ValueError, TypeError):
-            flash("Please select a valid date and time.", "danger")
-            return redirect(url_for("patient.book_appointment"))
 
-        if selected_date < date.today():
-            flash("You cannot book an appointment in the past.", "danger")
-            return redirect(url_for("patient.book_appointment"))
+            flash(
+                "Please select a valid appointment date and time.",
+                "danger"
+            )
 
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Do not allow past dates
+        if selected_date < today:
+
+            flash(
+                "You cannot book an appointment in the past.",
+                "danger"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Limit bookings to the next 60 days
+        if selected_date > last_date:
+
+            flash(
+                "Please select a date within the next 60 days.",
+                "danger"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Validate doctor's available weekday
+        allowed_days = get_doctor_available_days(
+            doctor.available_days
+        )
+
+        if selected_date.weekday() not in allowed_days:
+
+            flash(
+                "This doctor is not available on the selected day.",
+                "danger"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Validate doctor's available time
         allowed_slots = generate_doctor_slots(
             doctor.available_time
         )
 
         if selected_time not in allowed_slots:
-            flash("This time is outside the doctor's availability.", "danger")
-            return redirect(url_for("patient.book_appointment"))
 
-        if selected_date == date.today() and selected_time <= datetime.now().time():
-            flash("Please select a future appointment time.", "danger")
-            return redirect(url_for("patient.book_appointment"))
+            flash(
+                "This time is outside the doctor's availability.",
+                "danger"
+            )
 
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Do not allow past times today
+        current_time = datetime.now().time().replace(
+            second=0,
+            microsecond=0
+        )
+
+        if (
+            selected_date == today
+            and selected_time <= current_time
+        ):
+
+            flash(
+                "Please select a future appointment time.",
+                "danger"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Validate visit type
         if visit_type not in ["OPD", "Follow-up"]:
-            flash("Invalid visit type.", "danger")
-            return redirect(url_for("patient.book_appointment"))
 
+            flash(
+                "Invalid visit type.",
+                "danger"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Validate reason
         if not reason:
-            flash("Please enter the reason for your appointment.", "danger")
-            return redirect(url_for("patient.book_appointment"))
 
-        # Prevent booking an already occupied slot
+            flash(
+                "Please enter the reason for your appointment.",
+                "danger"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Check whether slot is already booked
         existing_booking = Appointment.query.filter_by(
             doctor_id=doctor.id,
             appointment_date=selected_date,
             appointment_time=selected_time
         ).filter(
-            Appointment.status.in_(["Pending", "Confirmed"])
+            Appointment.status.in_(
+                ["Pending", "Confirmed"]
+            )
         ).first()
 
         if existing_booking:
-            flash("This appointment slot is already booked.", "warning")
-            return redirect(url_for("patient.book_appointment"))
 
-        # Token number is generated separately for each doctor and date
+            flash(
+                "This appointment slot is already booked. Please choose another time.",
+                "warning"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        # Generate token number
         token_number = Appointment.query.filter_by(
             doctor_id=doctor.id,
             appointment_date=selected_date
         ).count() + 1
 
+        # Create appointment
         new_appointment = Appointment(
             appointment_no=f"APT-{uuid4().hex[:12].upper()}",
             patient_id=patient_data.id,
@@ -698,32 +1067,62 @@ def book_appointment():
         db.session.add(new_appointment)
 
         try:
+
             db.session.commit()
+
         except Exception:
+
             db.session.rollback()
-            current_app.logger.exception("Appointment booking failed")
-            flash("Unable to book the appointment. Please try again.", "danger")
-            return redirect(url_for("patient.book_appointment"))
 
-        flash("Appointment booked successfully. Awaiting confirmation.", "success")
+            current_app.logger.exception(
+                "Appointment booking failed"
+            )
 
-        return redirect(url_for("patient.appointments"))
+            flash(
+                "Unable to book the appointment. Please try again.",
+                "danger"
+            )
+
+            return redirect(
+                url_for("patient.book_appointment")
+            )
+
+        flash(
+            "Appointment booked successfully. Awaiting confirmation.",
+            "success"
+        )
+
+        return redirect(
+            url_for("patient.appointments")
+        )
+
+    # ======================================
+    # GET: DISPLAY BOOKING PAGE
+    # ======================================
 
     return render_template(
         "patient/book_appointment.html",
         doctors=doctors,
+        doctor_dates=doctor_dates,
         doctor_slots=doctor_slots,
-        now_date=date.today().isoformat()
+        doctor_booked_slots=doctor_booked_slots,
+        now_date=today.isoformat()
     )
-
 
 
 # =====================================
 # Toggle Patient Status
 # =====================================
 
-@patient.route("/status/<int:id>")
+@patient.route("/status/<int:id>", methods=["POST"])
+@login_required
 def toggle_status(id):
+    if not current_user.has_role(
+            User.ROLE_ADMIN,
+            User.ROLE_RECEPTIONIST
+    ):
+        flash("Access denied.", "danger")
+        return redirect(url_for("auth.login"))
 
     patient_data = Patient.query.get_or_404(id)
 

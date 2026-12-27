@@ -1,4 +1,5 @@
 from flask import Flask, render_template
+from extensions import csrf
 # import cloudinary_config
 
 from config import Config
@@ -8,6 +9,7 @@ from extensions import db, mail, migrate, login_manager
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
+    csrf.init_app(app)
 
     # Initialize Extensions
     db.init_app(app)

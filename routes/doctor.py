@@ -35,21 +35,21 @@ doctor = Blueprint(
 )
 
 
-# ==========================
-# Doctor List
-# ==========================
+
+# Docto list
+
 
 @doctor.route("/")
+@login_required
 def list_doctors():
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
 
-    doctors = Doctor.query.order_by(
-        Doctor.id.desc()
-    ).all()
 
-    return render_template(
-        "doctor/list.html",
-        doctors=doctors
-    )
+
 
 
 
@@ -156,7 +156,14 @@ def profile(id):
 # ==========================
 
 @doctor.route("/add", methods=["GET", "POST"])
+@login_required
 def add_doctor():
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
 
     departments = Department.query.order_by(
         Department.name.asc()
@@ -264,7 +271,14 @@ def add_doctor():
 # ==========================
 
 @doctor.route("/edit/<int:id>", methods=["GET", "POST"])
+@login_required
 def edit_doctor(id):
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
 
     doctor_data = Doctor.query.get_or_404(id)
 
@@ -400,30 +414,18 @@ def edit_doctor(id):
 # Delete Doctor
 # ==========================
 
-@doctor.route("/delete/<int:id>")
+@doctor.route("/delete/<int:id>", methods=["POST"])
+@login_required
 def delete_doctor(id):
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
 
     doctor_data = Doctor.query.get_or_404(id)
 
-    upload_folder = os.path.join(
-        current_app.root_path,
-        "static",
-        "uploads",
-        "doctors"
-    )
-
-    # Delete doctor's photo
-    if doctor_data.photo and doctor_data.photo != "default-doctor.png":
-
-        photo_path = os.path.join(
-            upload_folder,
-            doctor_data.photo
-        )
-
-        if os.path.exists(photo_path):
-            os.remove(photo_path)
-
-    # Delete linked user
     user = doctor_data.user
 
     db.session.delete(doctor_data)
@@ -433,22 +435,22 @@ def delete_doctor(id):
 
     db.session.commit()
 
-    flash(
-        "Doctor deleted successfully.",
-        "success"
-    )
+    flash("Doctor deleted successfully.", "success")
 
-    return redirect(
-        url_for("doctor.list_doctors")
-    )
-
+    return redirect(url_for("doctor.list_doctors"))
 
 # ==========================
 # Optional: Toggle Status
 # ==========================
-
-@doctor.route("/status/<int:id>")
+@doctor.route("/status/<int:id>", methods=["POST"])
+@login_required
 def toggle_status(id):
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
 
     doctor_data = Doctor.query.get_or_404(id)
 
@@ -456,11 +458,6 @@ def toggle_status(id):
 
     db.session.commit()
 
-    flash(
-        "Doctor status updated successfully.",
-        "success"
-    )
+    flash("Doctor status updated successfully.", "success")
 
-    return redirect(
-        url_for("doctor.list_doctors")
-    )
+    return redirect(url_for("doctor.list_doctors"))

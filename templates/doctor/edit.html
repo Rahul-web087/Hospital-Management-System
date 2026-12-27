@@ -1,3 +1,4 @@
+
 {% extends "layout/base.html" %}
 
 {% block title %}
@@ -6,22 +7,19 @@ Edit Doctor
 
 {% block content %}
 
-<div class="container-fluid">
+<div class="container-fluid py-4">
 
     <div class="row justify-content-center">
 
         <div class="col-lg-10">
 
-            <div class="card shadow">
+            <div class="card shadow border-0">
 
-                <div class="card-header bg-warning">
+                <div class="card-header bg-warning text-dark">
 
                     <h3 class="mb-0">
-
                         <i class="fas fa-user-edit me-2"></i>
-
                         Edit Doctor
-
                     </h3>
 
                 </div>
@@ -31,24 +29,29 @@ Edit Doctor
                     <form method="POST"
                           enctype="multipart/form-data">
 
+                        <!-- CSRF Protection Token -->
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
                         <div class="row">
 
                             <div class="col-md-12 text-center mb-4">
 
-                                <img src="{{ url_for('static', filename='uploads/doctors/' + doctor.photo) }}"
-                                     width="150"
-                                     height="150"
-                                     class="rounded-circle border shadow"
-                                     style="object-fit:cover;">
+                                <img
+                                    src="{{ url_for('static', filename='uploads/doctors/' + doctor.photo) }}"
+                                    width="150"
+                                    height="150"
+                                    class="rounded-circle border shadow"
+                                    style="object-fit:cover;"
+                                    alt="Doctor Photo">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Full Name
-
                                 </label>
 
                                 <input
@@ -63,9 +66,7 @@ Edit Doctor
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Email
-
                                 </label>
 
                                 <input
@@ -80,37 +81,35 @@ Edit Doctor
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Phone
-
                                 </label>
 
                                 <input
                                     type="text"
                                     name="phone"
                                     class="form-control"
-                                    value="{{ doctor.user.phone }}">
+                                    value="{{ doctor.user.phone or '' }}">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Department
-
                                 </label>
 
                                 <select
                                     name="department_id"
-                                    class="form-select">
+                                    class="form-select"
+                                    required>
 
                                     {% for department in departments %}
 
-                                    <option value="{{ department.id }}"
-                                    {% if doctor.department_id == department.id %}
-                                    selected
-                                    {% endif %}>
+                                    <option
+                                        value="{{ department.id }}"
+                                        {% if doctor.department_id == department.id %}
+                                        selected
+                                        {% endif %}>
 
                                         {{ department.name }}
 
@@ -125,135 +124,123 @@ Edit Doctor
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Qualification
-
                                 </label>
 
                                 <input
                                     type="text"
                                     name="qualification"
                                     class="form-control"
-                                    value="{{ doctor.qualification }}">
+                                    value="{{ doctor.qualification or '' }}">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Specialization
-
                                 </label>
 
                                 <input
                                     type="text"
                                     name="specialization"
                                     class="form-control"
-                                    value="{{ doctor.specialization }}">
+                                    value="{{ doctor.specialization or '' }}">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Experience
-
                                 </label>
 
                                 <input
                                     type="number"
                                     name="experience"
                                     class="form-control"
-                                    value="{{ doctor.experience }}">
+                                    value="{{ doctor.experience or 0 }}"
+                                    min="0">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Consultation Fee
-
                                 </label>
 
                                 <input
                                     type="number"
                                     name="consultation_fee"
                                     class="form-control"
-                                    value="{{ doctor.consultation_fee }}">
+                                    value="{{ doctor.consultation_fee or 0 }}"
+                                    min="0"
+                                    step="0.01">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Available Days
-
                                 </label>
 
                                 <input
                                     type="text"
                                     name="available_days"
                                     class="form-control"
-                                    value="{{ doctor.available_days }}">
+                                    value="{{ doctor.available_days or '' }}"
+                                    placeholder="e.g. Monday, Tuesday, Friday">
 
                             </div>
 
                             <div class="col-md-6 mb-3">
 
                                 <label class="form-label">
-
                                     Available Time
-
                                 </label>
 
                                 <input
                                     type="text"
                                     name="available_time"
                                     class="form-control"
-                                    value="{{ doctor.available_time }}">
+                                    value="{{ doctor.available_time or '' }}"
+                                    placeholder="e.g. 9 AM to 1 PM">
 
                             </div>
 
                             <div class="col-md-12 mb-3">
 
                                 <label class="form-label">
-
                                     Address
-
                                 </label>
 
                                 <textarea
                                     name="address"
                                     rows="4"
-                                    class="form-control">{{ doctor.address }}</textarea>
+                                    class="form-control">{{ doctor.address or '' }}</textarea>
 
                             </div>
 
                             <div class="col-md-6 mb-4">
 
                                 <label class="form-label">
-
                                     Change Photo
-
                                 </label>
 
                                 <input
                                     type="file"
                                     name="photo"
-                                    class="form-control">
+                                    class="form-control"
+                                    accept="image/*">
 
                             </div>
 
                             <div class="col-md-6 mb-4">
 
                                 <label class="form-label">
-
                                     Status
-
                                 </label>
 
                                 <select
@@ -261,12 +248,16 @@ Edit Doctor
                                     class="form-select">
 
                                     <option value="1"
-                                    {% if doctor.status %}selected{% endif %}>
+                                        {% if doctor.status %}
+                                        selected
+                                        {% endif %}>
                                         Active
                                     </option>
 
                                     <option value="0"
-                                    {% if not doctor.status %}selected{% endif %}>
+                                        {% if not doctor.status %}
+                                        selected
+                                        {% endif %}>
                                         Inactive
                                     </option>
 
@@ -280,9 +271,11 @@ Edit Doctor
 
                         <div class="d-flex justify-content-between">
 
-                            <a href="{{ url_for('doctor.list_doctors') }}"
-                               class="btn btn-secondary">
+                            <a
+                                href="{{ url_for('doctor.list_doctors') }}"
+                                class="btn btn-secondary">
 
+                                <i class="fas fa-arrow-left me-2"></i>
                                 Back
 
                             </a>
@@ -291,6 +284,7 @@ Edit Doctor
                                 class="btn btn-warning"
                                 type="submit">
 
+                                <i class="fas fa-save me-2"></i>
                                 Update Doctor
 
                             </button>

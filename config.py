@@ -4,12 +4,24 @@ from dotenv import load_dotenv
 # Load environment variables
 load_dotenv()
 
-
 class Config:
     """Base Configuration"""
 
     # Flask
-    SECRET_KEY = os.getenv("SECRET_KEY", "hospital-secret-key")
+    SECRET_KEY = os.getenv("SECRET_KEY")
+
+    # CSRF Protection
+    WTF_CSRF_ENABLED = True
+    WTF_CSRF_TIME_LIMIT = 3600
+
+
+# class Config:
+#     """Base Configuration"""
+
+    # Flask
+   # SECRET_KEY = os.getenv("SECRET_KEY", "hospital-secret-key")
+
+
 
     # Database
     SQLALCHEMY_DATABASE_URI = os.getenv(
