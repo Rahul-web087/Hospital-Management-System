@@ -1,6 +1,9 @@
+```html
 {% extends "layout/base.html" %}
 
-{% block title %}Register{% endblock %}
+{% block title %}
+Register
+{% endblock %}
 
 {% block content %}
 
@@ -15,67 +18,100 @@
                 <div class="card-header">
 
                     <h3 class="text-center">
-
                         Patient Registration
-
                     </h3>
 
                 </div>
 
                 <div class="card-body">
 
-                    <form method="POST">
+                    <form method="POST"
+                          action="{{ url_for('auth.register') }}">
 
+                        <!-- CSRF Protection -->
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
+                        <!-- Full Name -->
                         <div class="mb-3">
 
-                            <label>Full Name</label>
+                            <label for="full_name" class="form-label">
+                                Full Name
+                            </label>
 
                             <input
                                 type="text"
+                                id="full_name"
                                 name="full_name"
                                 class="form-control"
+                                placeholder="Enter your full name"
+                                autocomplete="name"
                                 required>
 
                         </div>
 
+                        <!-- Email -->
                         <div class="mb-3">
 
-                            <label>Email</label>
+                            <label for="email" class="form-label">
+                                Email
+                            </label>
 
                             <input
                                 type="email"
+                                id="email"
                                 name="email"
                                 class="form-control"
+                                placeholder="Enter your email"
+                                autocomplete="email"
                                 required>
 
                         </div>
 
+                        <!-- Password -->
                         <div class="mb-3">
 
-                            <label>Password</label>
+                            <label for="password" class="form-label">
+                                Password
+                            </label>
 
                             <input
                                 type="password"
+                                id="password"
                                 name="password"
                                 class="form-control"
+                                placeholder="Create password"
+                                autocomplete="new-password"
                                 required>
 
                         </div>
 
-
+                        <!-- Confirm Password -->
                         <div class="mb-3">
-    <label>Confirm Password</label>
 
-    <input
-        type="password"
-        name="confirm_password"
-        class="form-control"
-        required>
-</div>
+                            <label for="confirm_password"
+                                   class="form-label">
+                                Confirm Password
+                            </label>
 
+                            <input
+                                type="password"
+                                id="confirm_password"
+                                name="confirm_password"
+                                class="form-control"
+                                placeholder="Confirm your password"
+                                autocomplete="new-password"
+                                required>
+
+                        </div>
+
+                        <!-- Register Button -->
                         <button
+                            type="submit"
                             class="btn btn-primary w-100">
 
+                            <i class="fa-solid fa-user-plus me-2"></i>
                             Register
 
                         </button>
@@ -87,9 +123,7 @@
                         Already have an account?
 
                         <a href="{{ url_for('auth.login') }}">
-
                             Login
-
                         </a>
 
                     </div>
@@ -98,7 +132,6 @@
 
             </div>
 
-
         </div>
 
     </div>
@@ -106,3 +139,4 @@
 </div>
 
 {% endblock %}
+```
