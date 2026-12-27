@@ -1,9 +1,7 @@
 import os
 import re
-from datetime import datetime, date, time
-from uuid import uuid4
 from datetime import datetime, date, time, timedelta
-import timedelta
+from uuid import uuid4
 from flask import (
     Blueprint, render_template, request, redirect,
     url_for, flash, current_app
@@ -202,84 +200,6 @@ def add_patient():
     return render_template(
         "patient/add.html"
     )
-
-# time slot added
-
-
-
-
-
-def generate_doctor_slots(available_time, interval=15):
-    slots = []
-
-    if not available_time:
-        return slots
-
-    ranges = re.split(r"[\n,;]+", available_time)
-
-    def parse_clock(value):
-        value = value.strip().lower().replace(".", ":")
-
-        match = re.fullmatch(
-            r"(\d{1,2})(?::(\d{1,2}))?\s*(am|pm)",
-            value
-        )
-
-        if not match:
-            raise ValueError("Invalid availability time")
-
-        hour = int(match.group(1))
-        minute = int(match.group(2) or 0)
-        period = match.group(3).upper()
-
-        if hour < 1 or hour > 12 or minute > 59:
-            raise ValueError("Invalid time")
-
-        normalized = f"{hour}:{minute:02d} {period}"
-
-        return datetime.strptime(
-            normalized, "%I:%M %p"
-        ).time()
-
-    for time_range in ranges:
-        match = re.fullmatch(
-            r"\s*(\d{1,2}(?::\d{1,2}|\.\d{1,2})?\s*[ap]m)"
-            r"\s+to\s+"
-            r"(\d{1,2}(?::\d{1,2}|\.\d{1,2})?\s*[ap]m)\s*",
-            time_range,
-            re.IGNORECASE
-        )
-
-        if not match:
-            continue
-
-        try:
-            start_time = parse_clock(match.group(1))
-            end_time = parse_clock(match.group(2))
-
-            start_minutes = start_time.hour * 60 + start_time.minute
-            end_minutes = end_time.hour * 60 + end_time.minute
-
-            if end_minutes < start_minutes:
-                continue
-
-            current = start_minutes
-
-            while current <= end_minutes:
-                slots.append(
-                    time(
-                        hour=current // 60,
-                        minute=current % 60
-                    )
-                )
-                current += interval
-
-        except ValueError:
-            continue
-
-    return sorted(set(slots))
-
-
 
 # =====================================
 # Edit Patient
