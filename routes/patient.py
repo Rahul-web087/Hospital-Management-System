@@ -529,12 +529,16 @@ def appointments():
 # APPOINTMENT BOOKING HELPERS
 # ==========================================
 
+
 def generate_doctor_slots(available_time, interval=15):
     """
     Generate appointment slots from doctor's available time.
 
-    Example:
+    Supports:
     9:00 AM to 1:00 PM
+    9:00 AM 1:00 PM
+    9 AM - 1 PM
+    09:00 AM - 01:00 PM
     """
 
     slots = []
@@ -542,9 +546,15 @@ def generate_doctor_slots(available_time, interval=15):
     if not available_time:
         return slots
 
+    time_pattern = (
+        r"\d{1,2}(?::\d{1,2}|(?:\.\d{1,2}))?"
+        r"\s*[ap]m"
+    )
+
     ranges = re.split(r"[\n,;]+", available_time)
 
     def parse_clock(value):
+
         value = value.strip().lower().replace(".", ":")
 
         match = re.fullmatch(
@@ -569,12 +579,16 @@ def generate_doctor_slots(available_time, interval=15):
             "%I:%M %p"
         ).time()
 
+    range_pattern = (
+        rf"^\s*({time_pattern})"
+        rf"\s*(?:to|[-–—]|\s+)\s*"
+        rf"({time_pattern})\s*$"
+    )
+
     for time_range in ranges:
 
         match = re.fullmatch(
-            r"\s*(\d{1,2}(?::\d{1,2}|(?:\.\d{1,2}))?\s*[ap]m)"
-            r"\s+to\s+"
-            r"(\d{1,2}(?::\d{1,2}|(?:\.\d{1,2}))?\s*[ap]m)\s*",
+            range_pattern,
             time_range,
             re.IGNORECASE
         )
@@ -583,6 +597,7 @@ def generate_doctor_slots(available_time, interval=15):
             continue
 
         try:
+
             start_time = parse_clock(match.group(1))
             end_time = parse_clock(match.group(2))
 
@@ -594,13 +609,12 @@ def generate_doctor_slots(available_time, interval=15):
                 end_time.hour * 60 + end_time.minute
             )
 
-            if end_minutes < start_minutes:
+            if end_minutes <= start_minutes:
                 continue
 
             current = start_minutes
 
-            # Includes the ending time.
-            while current <= end_minutes:
+            while current < end_minutes:
 
                 slots.append(
                     time(
@@ -617,14 +631,18 @@ def generate_doctor_slots(available_time, interval=15):
     return sorted(set(slots))
 
 
+
+
 def get_doctor_available_days(available_days):
     """
-    Convert doctor's available days into weekday numbers.
+    Convert doctor availability into weekday numbers.
 
-    Monday = 0
-    Tuesday = 1
-    ...
-    Sunday = 6
+    Supports:
+    Monday  Saturday
+    Monday-Saturday
+    Monday to Saturday
+    Monday, Wednesday, Friday
+    Mon, Wed, Fri
     """
 
     if not available_days:
@@ -640,19 +658,91 @@ def get_doctor_available_days(available_days):
         "sunday": 6
     }
 
+    pattern = (
+        r"\b(monday|tuesday|wednesday|thursday|"
+        r"friday|saturday|sunday|mon|tue|wed|"
+        r"thu|fri|sat|sun)\b"
+    )
+
+    matches = list(re.finditer(
+        pattern,
+        available_days.lower()
+    ))
+
+    if not matches:
+        return set()
+
     available = set()
 
-    for day in re.split(r"[,;/]+", available_days):
+    for index, match in enumerate(matches):
 
-        day = day.strip().lower()
+        day_name = match.group(1)
 
-        for full_name, number in day_numbers.items():
+        full_name = next(
+            (
+                name for name in day_numbers
+                if name == day_name
+                or name.startswith(day_name)
+            ),
+            None
+        )
 
-            if day in [full_name, full_name[:3]]:
-                available.add(number)
-                break
+        if not full_name:
+            continue
+
+        start_day = day_numbers[full_name]
+
+        if index + 1 < len(matches):
+
+            next_match = matches[index + 1]
+            separator = available_days.lower()[
+                match.end():next_match.start()
+            ]
+
+            next_name = next_match.group(1)
+
+            next_full_name = next(
+                (
+                    name for name in day_numbers
+                    if name == next_name
+                    or name.startswith(next_name)
+                ),
+                None
+            )
+
+            # Treat Monday  Saturday, Monday-Saturday
+            # and Monday to Saturday as a day range.
+            is_range = (
+                next_full_name is not None
+                and (
+                    re.fullmatch(
+                        r"\s*(?:to|-|–|—)\s*",
+                        separator
+                    )
+                    or re.fullmatch(r"\s{2,}", separator)
+                )
+            )
+
+            if is_range:
+
+                end_day = day_numbers[next_full_name]
+
+                current_day = start_day
+
+                while True:
+                    available.add(current_day)
+
+                    if current_day == end_day:
+                        break
+
+                    current_day = (current_day + 1) % 7
+
+                continue
+
+        available.add(start_day)
 
     return available
+
 
 
 def generate_doctor_dates(

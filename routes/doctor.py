@@ -36,18 +36,32 @@ doctor = Blueprint(
 
 
 
-# Docto list
 
+# =====================================
+# Doctor List
+# =====================================
 
 @doctor.route("/")
 @login_required
 def list_doctors():
+
+    # Only Admin and Receptionist can manage doctors
     if not current_user.has_role(
         User.ROLE_ADMIN,
         User.ROLE_RECEPTIONIST
     ):
         return render_template("errors/403.html"), 403
 
+    # Fetch all doctors
+    doctors = Doctor.query.order_by(
+        Doctor.id.desc()
+    ).all()
+
+    # Display doctor list
+    return render_template(
+        "doctor/list.html",
+        doctors=doctors
+    )
 
 
 
