@@ -910,6 +910,62 @@ def reset_password(token):
 
 
 # =========================================================
+# CHANGE PASSWORD - LOGGED-IN USERS
+# =========================================================
+
+@auth.route("/change-password", methods=["GET", "POST"])
+@login_required
+def change_password():
+
+    if request.method == "POST":
+
+        current_password = request.form.get(
+            "current_password", ""
+        )
+
+        new_password = request.form.get(
+            "new_password", ""
+        )
+
+        confirm_password = request.form.get(
+            "confirm_password", ""
+        )
+
+        # Verify current password
+        if not current_user.check_password(current_password):
+            flash("Current password is incorrect.", "danger")
+            return redirect(url_for("auth.change_password"))
+
+        # Validate new password
+        if len(new_password) < 8:
+            flash("New password must contain at least 8 characters.", "danger")
+            return redirect(url_for("auth.change_password"))
+
+        # Confirm new password
+        if new_password != confirm_password:
+            flash("New passwords do not match.", "danger")
+            return redirect(url_for("auth.change_password"))
+
+        # Prevent using the same password
+        if current_user.check_password(new_password):
+            flash("New password must be different from the current password.", "warning")
+            return redirect(url_for("auth.change_password"))
+
+        # Update password
+        current_user.set_password(new_password)
+        db.session.commit()
+
+        flash("Your password has been changed successfully.", "success")
+
+        return redirect(url_for("auth.change_password"))
+
+    return render_template("auth/change_password.html")
+
+
+
+
+
+# =========================================================
 # TEST EMAIL
 # =========================================================
 
