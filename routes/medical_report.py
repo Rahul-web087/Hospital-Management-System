@@ -1,7 +1,6 @@
-import os
-from uuid import uuid4
-from datetime import datetime
+
 import cloudinary.uploader
+from datetime import datetime
 
 from flask import (
     Blueprint,
@@ -10,22 +9,18 @@ from flask import (
     redirect,
     url_for,
     flash,
+    abort,
     current_app
 )
 
-from werkzeug.utils import secure_filename
+from flask_login import login_required, current_user
 
 from extensions import db
-
 from models.medical_report import MedicalReport
 from models.patient import Patient
 from models.doctor import Doctor
 from models.appointment import Appointment
 
-
-# =====================================
-# Blueprint
-# =====================================
 
 medical_report = Blueprint(
     "medical_report",
@@ -35,13 +30,70 @@ medical_report = Blueprint(
 
 
 # =====================================
+# Access Helpers
+# =====================================
+
+def get_current_doctor():
+    return Doctor.query.filter_by(
+        user_id=current_user.id
+    ).first_or_404()
+
+
+def report_query():
+    query = MedicalReport.query
+
+    if current_user.is_admin or current_user.is_receptionist:
+        return query
+
+    if current_user.is_doctor:
+        doctor = get_current_doctor()
+
+        return query.filter(
+            MedicalReport.doctor_id == doctor.id
+        )
+
+    abort(403)
+
+
+def check_report_access(report):
+    if current_user.is_admin or current_user.is_receptionist:
+        return
+
+    if current_user.is_doctor:
+        doctor = get_current_doctor()
+
+        if report.doctor_id == doctor.id:
+            return
+
+    abort(403)
+
+
+def validate_appointment(appointment_id, patient_id, doctor_id):
+
+    appointment = Appointment.query.filter_by(
+        id=appointment_id,
+        patient_id=patient_id,
+        doctor_id=doctor_id
+    ).first()
+
+    if not appointment:
+        abort(
+            400,
+            description="Invalid appointment, patient or doctor selection."
+        )
+
+    return appointment
+
+
+# =====================================
 # Medical Report List
 # =====================================
 
 @medical_report.route("/")
+@login_required
 def list_reports():
 
-    reports = MedicalReport.query.order_by(
+    reports = report_query().order_by(
         MedicalReport.created_at.desc()
     ).all()
 
@@ -56,9 +108,11 @@ def list_reports():
 # =====================================
 
 @medical_report.route("/view/<int:id>")
+@login_required
 def view_report(id):
 
     report = MedicalReport.query.get_or_404(id)
+    check_report_access(report)
 
     return render_template(
         "medical_report/view.html",
@@ -71,82 +125,113 @@ def view_report(id):
 # =====================================
 
 @medical_report.route("/add", methods=["GET", "POST"])
+@login_required
 def add_report():
 
-    patients = Patient.query.order_by(
-        Patient.user_id
-    ).all()
+    if not (current_user.is_admin or current_user.is_doctor):
+        abort(403)
 
-    doctors = Doctor.query.order_by(
-        Doctor.user_id
-    ).all()
+    doctor_data = None
 
-    appointments = Appointment.query.order_by(
-        Appointment.appointment_date.desc()
-    ).all()
+    if current_user.is_doctor:
+
+        doctor_data = get_current_doctor()
+
+        doctors = [doctor_data]
+
+        appointments = Appointment.query.filter_by(
+            doctor_id=doctor_data.id
+        ).order_by(
+            Appointment.appointment_date.desc()
+        ).all()
+
+        patient_ids = {
+            appointment.patient_id
+            for appointment in appointments
+        }
+
+        patients = Patient.query.filter(
+            Patient.id.in_(patient_ids)
+        ).all() if patient_ids else []
+
+    else:
+
+        doctors = Doctor.query.order_by(
+            Doctor.user_id
+        ).all()
+
+        appointments = Appointment.query.order_by(
+            Appointment.appointment_date.desc()
+        ).all()
+
+        patients = Patient.query.order_by(
+            Patient.user_id
+        ).all()
 
     if request.method == "POST":
 
         try:
 
-            patient_id = request.form.get("patient_id")
-
-            doctor_id = request.form.get("doctor_id")
+            patient_id = request.form.get(
+                "patient_id",
+                type=int
+            )
 
             appointment_id = request.form.get(
-                "appointment_id"
+                "appointment_id",
+                type=int
+            )
+
+            if current_user.is_doctor:
+                doctor_id = doctor_data.id
+            else:
+                doctor_id = request.form.get(
+                    "doctor_id",
+                    type=int
+                )
+
+            if not all([patient_id, appointment_id, doctor_id]):
+                raise ValueError(
+                    "Please select a valid patient, appointment and doctor."
+                )
+
+            validate_appointment(
+                appointment_id,
+                patient_id,
+                doctor_id
             )
 
             report_type = request.form.get(
-                "report_type"
+                "report_type",
+                ""
+            ).strip()
+
+            report_date_value = request.form.get(
+                "report_date"
             )
+
+            if not report_type or not report_date_value:
+                raise ValueError(
+                    "Report type and report date are required."
+                )
 
             report_date = datetime.strptime(
-                request.form.get("report_date"),
+                report_date_value,
                 "%Y-%m-%d"
             ).date()
-
-            findings = request.form.get(
-                "findings"
-            )
-
-            diagnosis = request.form.get(
-                "diagnosis"
-            )
-
-            remarks = request.form.get(
-                "remarks"
-            )
-
-            status = request.form.get(
-                "status",
-                "Pending"
-            )
-
-            # -----------------------------
-            # Generate Report Number
-            # -----------------------------
 
             last = MedicalReport.query.order_by(
                 MedicalReport.id.desc()
             ).first()
 
-            if last:
-                number = last.id + 1
-            else:
-                number = 1
-
-            report_no = f"REP{number:05d}"
-
-            # -----------------------------
-            # Upload Report File
-            # -----------------------------
+            number = last.id + 1 if last else 1
 
             report_file = None
 
             file = request.files.get("report_file")
 
             if file and file.filename:
+
                 result = cloudinary.uploader.upload(
                     file,
                     folder="hospital-management/reports",
@@ -156,33 +241,20 @@ def add_report():
                 report_file = result["secure_url"]
 
             report = MedicalReport(
-
-                report_no=report_no,
-
+                report_no=f"REP{number:05d}",
                 patient_id=patient_id,
-
                 doctor_id=doctor_id,
-
                 appointment_id=appointment_id,
-
                 report_type=report_type,
-
                 report_date=report_date,
-
                 report_file=report_file,
-
-                findings=findings,
-
-                diagnosis=diagnosis,
-
-                remarks=remarks,
-
-                status=status
-
+                findings=request.form.get("findings"),
+                diagnosis=request.form.get("diagnosis"),
+                remarks=request.form.get("remarks"),
+                status=request.form.get("status", "Pending")
             )
 
             db.session.add(report)
-
             db.session.commit()
 
             flash(
@@ -191,17 +263,24 @@ def add_report():
             )
 
             return redirect(
-                url_for(
-                    "medical_report.list_reports"
-                )
+                url_for("medical_report.list_reports")
             )
 
-        except Exception as e:
+        except ValueError as e:
+
+            db.session.rollback()
+            flash(str(e), "danger")
+
+        except Exception:
 
             db.session.rollback()
 
+            current_app.logger.exception(
+                "Medical report creation failed."
+            )
+
             flash(
-                str(e),
+                "Unable to create medical report. Please check the details.",
                 "danger"
             )
 
@@ -212,75 +291,132 @@ def add_report():
         appointments=appointments
     )
 
+
 # =====================================
 # Edit Medical Report
 # =====================================
 
-@medical_report.route("/edit/<int:id>", methods=["GET", "POST"])
+@medical_report.route(
+    "/edit/<int:id>",
+    methods=["GET", "POST"]
+)
+@login_required
 def edit_report(id):
 
+    if not (current_user.is_admin or current_user.is_doctor):
+        abort(403)
+
     report = MedicalReport.query.get_or_404(id)
+    check_report_access(report)
 
-    patients = Patient.query.order_by(
-        Patient.user_id
-    ).all()
+    if current_user.is_doctor:
 
-    doctors = Doctor.query.order_by(
-        Doctor.user_id
-    ).all()
+        doctor_data = get_current_doctor()
 
-    appointments = Appointment.query.order_by(
-        Appointment.appointment_date.desc()
-    ).all()
+        doctors = [doctor_data]
+
+        appointments = Appointment.query.filter_by(
+            doctor_id=doctor_data.id
+        ).order_by(
+            Appointment.appointment_date.desc()
+        ).all()
+
+        patient_ids = {
+            appointment.patient_id
+            for appointment in appointments
+        }
+
+        patients = Patient.query.filter(
+            Patient.id.in_(patient_ids)
+        ).all() if patient_ids else []
+
+    else:
+
+        doctors = Doctor.query.order_by(
+            Doctor.user_id
+        ).all()
+
+        appointments = Appointment.query.order_by(
+            Appointment.appointment_date.desc()
+        ).all()
+
+        patients = Patient.query.order_by(
+            Patient.user_id
+        ).all()
 
     if request.method == "POST":
 
         try:
 
-            report.patient_id = request.form.get(
-                "patient_id"
+            patient_id = request.form.get(
+                "patient_id",
+                type=int
             )
 
-            report.doctor_id = request.form.get(
-                "doctor_id"
+            appointment_id = request.form.get(
+                "appointment_id",
+                type=int
             )
 
-            report.appointment_id = request.form.get(
-                "appointment_id"
+            if current_user.is_doctor:
+                doctor_id = report.doctor_id
+            else:
+                doctor_id = request.form.get(
+                    "doctor_id",
+                    type=int
+                )
+
+            if not all([patient_id, appointment_id, doctor_id]):
+                raise ValueError(
+                    "Please select a valid patient, appointment and doctor."
+                )
+
+            validate_appointment(
+                appointment_id,
+                patient_id,
+                doctor_id
             )
 
-            report.report_type = request.form.get(
-                "report_type"
+            report_type = request.form.get(
+                "report_type",
+                ""
+            ).strip()
+
+            report_date_value = request.form.get(
+                "report_date"
             )
+
+            if not report_type or not report_date_value:
+                raise ValueError(
+                    "Report type and report date are required."
+                )
+
+            report.patient_id = patient_id
+            report.doctor_id = doctor_id
+            report.appointment_id = appointment_id
+            report.report_type = report_type
 
             report.report_date = datetime.strptime(
-                request.form.get("report_date"),
+                report_date_value,
                 "%Y-%m-%d"
             ).date()
 
-            report.findings = request.form.get(
-                "findings"
-            )
+            report.findings = request.form.get("findings")
+            report.diagnosis = request.form.get("diagnosis")
+            report.remarks = request.form.get("remarks")
 
-            report.diagnosis = request.form.get(
-                "diagnosis"
-            )
+            # Only admin can change report status from edit form.
+            if current_user.is_admin:
+                report.status = request.form.get(
+                    "status",
+                    report.status
+                )
 
-            report.remarks = request.form.get(
-                "remarks"
-            )
-
-            report.status = request.form.get(
-                "status"
-            )
-
-            # -----------------------------
-            # Upload New Report File
-            # -----------------------------
-
+            # Upload new report file if provided.
             file = request.files.get("report_file")
 
             if file and file.filename:
+
                 result = cloudinary.uploader.upload(
                     file,
                     folder="hospital-management/reports",
@@ -297,17 +433,24 @@ def edit_report(id):
             )
 
             return redirect(
-                url_for(
-                    "medical_report.list_reports"
-                )
+                url_for("medical_report.list_reports")
             )
 
-        except Exception as e:
+        except ValueError as e:
+
+            db.session.rollback()
+            flash(str(e), "danger")
+
+        except Exception:
 
             db.session.rollback()
 
+            current_app.logger.exception(
+                "Medical report update failed."
+            )
+
             flash(
-                str(e),
+                "Unable to update medical report. Please check the details.",
                 "danger"
             )
 
@@ -319,18 +462,24 @@ def edit_report(id):
         appointments=appointments
     )
 
+
 # =====================================
-# Delete Medical Report
+# Delete Medical Report - Admin Only
 # =====================================
 
-@medical_report.route("/delete/<int:id>")
+@medical_report.route(
+    "/delete/<int:id>",
+    methods=["POST"]
+)
+@login_required
 def delete_report(id):
+
+    if not current_user.is_admin:
+        abort(403)
 
     report = MedicalReport.query.get_or_404(id)
 
     try:
-
-
 
         db.session.delete(report)
         db.session.commit()
@@ -340,19 +489,21 @@ def delete_report(id):
             "success"
         )
 
-    except Exception as e:
+    except Exception:
 
         db.session.rollback()
 
+        current_app.logger.exception(
+            "Medical report deletion failed."
+        )
+
         flash(
-            str(e),
+            "Unable to delete medical report.",
             "danger"
         )
 
     return redirect(
-        url_for(
-            "medical_report.list_reports"
-        )
+        url_for("medical_report.list_reports")
     )
 
 
@@ -360,10 +511,18 @@ def delete_report(id):
 # Change Report Status
 # =====================================
 
-@medical_report.route("/status/<int:id>/<status>")
+@medical_report.route(
+    "/status/<int:id>/<status>",
+    methods=["POST"]
+)
+@login_required
 def change_status(id, status):
 
     report = MedicalReport.query.get_or_404(id)
+    check_report_access(report)
+
+    if not (current_user.is_admin or current_user.is_doctor):
+        abort(403)
 
     allowed_status = [
         "Pending",
@@ -371,20 +530,9 @@ def change_status(id, status):
     ]
 
     if status not in allowed_status:
-
-        flash(
-            "Invalid status.",
-            "danger"
-        )
-
-        return redirect(
-            url_for(
-                "medical_report.list_reports"
-            )
-        )
+        abort(400, description="Invalid report status.")
 
     report.status = status
-
     db.session.commit()
 
     flash(
@@ -393,9 +541,7 @@ def change_status(id, status):
     )
 
     return redirect(
-        url_for(
-            "medical_report.list_reports"
-        )
+        url_for("medical_report.list_reports")
     )
 
 
@@ -404,9 +550,10 @@ def change_status(id, status):
 # =====================================
 
 @medical_report.route("/pending")
+@login_required
 def pending_reports():
 
-    reports = MedicalReport.query.filter_by(
+    reports = report_query().filter_by(
         status="Pending"
     ).order_by(
         MedicalReport.created_at.desc()
@@ -423,9 +570,10 @@ def pending_reports():
 # =====================================
 
 @medical_report.route("/completed")
+@login_required
 def completed_reports():
 
-    reports = MedicalReport.query.filter_by(
+    reports = report_query().filter_by(
         status="Completed"
     ).order_by(
         MedicalReport.created_at.desc()
@@ -442,9 +590,11 @@ def completed_reports():
 # =====================================
 
 @medical_report.route("/print/<int:id>")
+@login_required
 def print_report(id):
 
     report = MedicalReport.query.get_or_404(id)
+    check_report_access(report)
 
     return render_template(
         "medical_report/print.html",

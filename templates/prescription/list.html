@@ -1,3 +1,4 @@
+
 {% extends "layout/base.html" %}
 
 {% block title %}
@@ -9,87 +10,53 @@ Prescription Management
 <div class="container-fluid">
 
     <div class="d-flex justify-content-between align-items-center mb-4">
-
         <div>
-
             <h3 class="fw-bold">
-
                 <i class="fa-solid fa-file-prescription text-primary"></i>
-
                 Prescription Management
-
             </h3>
-
             <p class="text-muted mb-0">
-
-                Manage all prescriptions
-
+                Manage prescriptions
             </p>
-
         </div>
 
+        {% if current_user.is_admin or current_user.is_doctor %}
         <a href="{{ url_for('prescription.add_prescription') }}"
            class="btn btn-primary">
-
             <i class="fa-solid fa-plus"></i>
-
             New Prescription
-
         </a>
-
+        {% endif %}
     </div>
 
     <!-- Search -->
-
     <div class="card shadow-sm border-0 mb-4">
-
         <div class="card-body">
-
-            <input
-                    type="text"
-                    id="searchInput"
-                    class="form-control"
-                    placeholder="Search Prescription...">
-
+            <input type="text"
+                   id="searchInput"
+                   class="form-control"
+                   placeholder="Search Prescription...">
         </div>
-
     </div>
 
     <!-- Table -->
-
     <div class="card shadow-sm border-0">
-
         <div class="card-body table-responsive">
 
             <table class="table table-hover align-middle"
                    id="prescriptionTable">
 
                 <thead class="table-primary">
-
-                <tr>
-
-                    <th>No</th>
-
-                    <th>Patient</th>
-
-                    <th>Doctor</th>
-
-                    <th>Appointment</th>
-
-                    <th>Diagnosis</th>
-
-                    <th>Follow Up</th>
-
-                    <th>Status</th>
-
-                    <th width="220">
-
-                        Action
-
-                    </th>
-
-                </tr>
-
+                    <tr>
+                        <th>No</th>
+                        <th>Patient</th>
+                        <th>Doctor</th>
+                        <th>Appointment</th>
+                        <th>Diagnosis</th>
+                        <th>Follow Up</th>
+                        <th>Status</th>
+                        <th width="220">Action</th>
+                    </tr>
                 </thead>
 
                 <tbody>
@@ -97,143 +64,113 @@ Prescription Management
                 {% for prescription in prescriptions %}
 
                 <tr>
+                    <td>{{ prescription.prescription_no }}</td>
 
                     <td>
-
-                        {{ prescription.prescription_no }}
-
-                    </td>
-
-                    <td>
-
                         {{ prescription.patient.user.full_name }}
-
                     </td>
 
                     <td>
-
                         Dr. {{ prescription.doctor.user.full_name }}
-
                     </td>
 
                     <td>
-
                         {{ prescription.appointment.appointment_no }}
-
                     </td>
 
-                    <td>
-
-                        {{ prescription.diagnosis }}
-
-                    </td>
+                    <td>{{ prescription.diagnosis }}</td>
 
                     <td>
-
                         {% if prescription.follow_up_date %}
-
                             {{ prescription.follow_up_date.strftime('%d-%m-%Y') }}
-
                         {% else %}
-
                             -
-
                         {% endif %}
-
                     </td>
 
                     <td>
-
-                        {% if prescription.status=="Active" %}
-
-                        <span class="badge bg-success">
-
-                            Active
-
-                        </span>
-
-                        {% elif prescription.status=="Completed" %}
-
-                        <span class="badge bg-primary">
-
-                            Completed
-
-                        </span>
-
+                        {% if prescription.status == "Active" %}
+                            <span class="badge bg-success">Active</span>
+                        {% elif prescription.status == "Completed" %}
+                            <span class="badge bg-primary">Completed</span>
                         {% else %}
-
-                        <span class="badge bg-danger">
-
-                            Cancelled
-
-                        </span>
-
+                            <span class="badge bg-danger">
+                                {{ prescription.status }}
+                            </span>
                         {% endif %}
-
                     </td>
 
                     <td>
 
-                        <a href="{{ url_for('prescription.view_prescription',id=prescription.id) }}"
-                           class="btn btn-sm btn-info">
-
+                        <a href="{{ url_for('prescription.view_prescription', id=prescription.id) }}"
+                           class="btn btn-sm btn-info"
+                           title="View">
                             <i class="fa fa-eye"></i>
-
                         </a>
 
-                        <a href="{{ url_for('prescription.edit_prescription',id=prescription.id) }}"
-                           class="btn btn-sm btn-warning">
+                        {% if current_user.is_admin or current_user.is_doctor %}
 
+                        <a href="{{ url_for('prescription.edit_prescription', id=prescription.id) }}"
+                           class="btn btn-sm btn-warning"
+                           title="Edit">
                             <i class="fa fa-edit"></i>
-
                         </a>
 
-                        <a href="{{ url_for('prescription.print_prescription',id=prescription.id) }}"
-                           class="btn btn-sm btn-success">
+                        {% endif %}
 
+                        <a href="{{ url_for('prescription.print_prescription', id=prescription.id) }}"
+                           class="btn btn-sm btn-success"
+                           target="_blank"
+                           title="Print">
                             <i class="fa fa-print"></i>
-
                         </a>
 
-                        <a href="{{ url_for('prescription.delete_prescription',id=prescription.id) }}"
-                           class="btn btn-sm btn-danger"
-                           onclick="return confirm('Delete this prescription?')">
+                        {% if current_user.is_admin %}
 
-                            <i class="fa fa-trash"></i>
+                        <form method="POST"
+                              action="{{ url_for('prescription.delete_prescription', id=prescription.id) }}"
+                              class="d-inline"
+                              onsubmit="return confirm('Delete this prescription permanently?');">
 
-                        </a>
+                            <input type="hidden"
+                                   name="csrf_token"
+                                   value="{{ csrf_token() }}">
+
+                            <button type="submit"
+                                    class="btn btn-sm btn-danger"
+                                    title="Delete">
+                                <i class="fa fa-trash"></i>
+                            </button>
+
+                        </form>
+
+                        {% endif %}
 
                     </td>
-
                 </tr>
 
                 {% else %}
 
                 <tr>
-
-                    <td colspan="8"
-                        class="text-center py-5">
+                    <td colspan="8" class="text-center py-5">
 
                         <i class="fa-solid fa-file-circle-xmark fa-4x text-secondary mb-3"></i>
 
-                        <h5>
+                        <h5>No Prescription Found</h5>
 
-                            No Prescription Found
-
-                        </h5>
+                        <p class="text-muted">
+                            No prescriptions are currently available.
+                        </p>
 
                     </td>
-
                 </tr>
 
                 {% endfor %}
 
                 </tbody>
-
             </table>
 
         </div>
-
     </div>
 
 </div>
@@ -241,25 +178,30 @@ Prescription Management
 {% endblock %}
 
 {% block js %}
-
 <script>
+document.addEventListener("DOMContentLoaded", function () {
 
-document.getElementById("searchInput").addEventListener("keyup", function () {
+    const searchInput = document.getElementById("searchInput");
 
-    let value = this.value.toLowerCase();
+    searchInput.addEventListener("keyup", function () {
 
-    let rows = document.querySelectorAll("#prescriptionTable tbody tr");
+        let value = this.value.toLowerCase();
 
-    rows.forEach(function(row){
+        let rows = document.querySelectorAll(
+            "#prescriptionTable tbody tr"
+        );
 
-        row.style.display = row.innerText.toLowerCase().includes(value)
-            ? ""
-            : "none";
+        rows.forEach(function (row) {
+
+            row.style.display =
+                row.innerText.toLowerCase().includes(value)
+                ? ""
+                : "none";
+
+        });
 
     });
 
 });
-
 </script>
-
 {% endblock %}
