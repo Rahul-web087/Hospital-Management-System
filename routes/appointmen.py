@@ -9,17 +9,26 @@ from flask import (
     flash
 )
 
+from flask_login import login_required, current_user
+
 from extensions import db
 from models.appointment import Appointment
 from models.patient import Patient
 from models.doctor import Doctor
-
+from models.user import User
 
 appointment = Blueprint(
     "appointment",
     __name__,
     url_prefix="/appointments"
 )
+def get_logged_in_doctor():
+    if not current_user.is_doctor:
+        return None
+
+    return Doctor.query.filter_by(
+        user_id=current_user.id
+    ).first()
 
 
 # =====================================
@@ -27,11 +36,33 @@ appointment = Blueprint(
 # =====================================
 
 @appointment.route("/")
+@login_required
 def list_appointments():
 
-    appointments = Appointment.query.order_by(
-        Appointment.id.desc()
-    ).all()
+    if current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        appointments = Appointment.query.order_by(
+            Appointment.id.desc()
+        ).all()
+
+    elif current_user.is_doctor:
+
+        doctor_data = get_logged_in_doctor()
+
+        if not doctor_data:
+            return render_template("errors/403.html"), 403
+
+        appointments = Appointment.query.filter_by(
+            doctor_id=doctor_data.id
+        ).order_by(
+            Appointment.appointment_date.desc(),
+            Appointment.appointment_time.asc()
+        ).all()
+
+    else:
+        return render_template("errors/403.html"), 403
 
     return render_template(
         "appointment/list.html",
@@ -59,7 +90,16 @@ def view_appointment(id):
 # =====================================
 
 @appointment.route("/add", methods=["GET", "POST"])
+@login_required
 def add_appointment():
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
+
+
 
     patients = Patient.query.all()
     doctors = Doctor.query.all()
@@ -153,7 +193,16 @@ def add_appointment():
 # =====================================
 
 @appointment.route("/edit/<int:id>", methods=["GET", "POST"])
+@login_required
 def edit_appointment(id):
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
+
+
 
     appointment_data = Appointment.query.get_or_404(id)
 
@@ -225,13 +274,19 @@ def edit_appointment(id):
 # Delete Appointment
 # =====================================
 
-@appointment.route("/delete/<int:id>")
+@appointment.route("/delete/<int:id>", methods=["POST"])
+@login_required
 def delete_appointment(id):
+
+    if not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
 
     appointment_data = Appointment.query.get_or_404(id)
 
     db.session.delete(appointment_data)
-
     db.session.commit()
 
     flash(
@@ -240,17 +295,18 @@ def delete_appointment(id):
     )
 
     return redirect(
-        url_for(
-            "appointment.list_appointments"
-        )
+        url_for("appointment.list_appointments")
     )
 
 
 # =====================================
 # Toggle Appointment Status
 # =====================================
-
-@appointment.route("/status/<int:id>/<status>")
+@appointment.route(
+    "/status/<int:id>/<status>",
+    methods=["POST"]
+)
+@login_required
 def change_status(id, status):
 
     appointment_data = Appointment.query.get_or_404(id)
@@ -263,17 +319,26 @@ def change_status(id, status):
     ]
 
     if status not in allowed_status:
-
-        flash(
-            "Invalid status.",
-            "danger"
-        )
-
+        flash("Invalid status.", "danger")
         return redirect(
-            url_for(
-                "appointment.list_appointments"
-            )
+            url_for("appointment.list_appointments")
         )
+
+    if current_user.is_doctor:
+
+        doctor_data = get_logged_in_doctor()
+
+        if (
+            not doctor_data
+            or appointment_data.doctor_id != doctor_data.id
+        ):
+            return render_template("errors/403.html"), 403
+
+    elif not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
 
     appointment_data.status = status
 
@@ -285,9 +350,7 @@ def change_status(id, status):
     )
 
     return redirect(
-        url_for(
-            "appointment.list_appointments"
-        )
+        url_for("appointment.list_appointments")
     )
 
 
@@ -296,13 +359,33 @@ def change_status(id, status):
 # =====================================
 
 @appointment.route("/today")
+@login_required
 def today_appointments():
 
     today = datetime.today().date()
 
-    appointments = Appointment.query.filter(
+    query = Appointment.query.filter(
         Appointment.appointment_date == today
-    ).order_by(
+    )
+
+    if current_user.is_doctor:
+
+        doctor_data = get_logged_in_doctor()
+
+        if not doctor_data:
+            return render_template("errors/403.html"), 403
+
+        query = query.filter(
+            Appointment.doctor_id == doctor_data.id
+        )
+
+    elif not current_user.has_role(
+        User.ROLE_ADMIN,
+        User.ROLE_RECEPTIONIST
+    ):
+        return render_template("errors/403.html"), 403
+
+    appointments = query.order_by(
         Appointment.appointment_time.asc()
     ).all()
 

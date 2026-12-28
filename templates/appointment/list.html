@@ -1,3 +1,4 @@
+
 {% extends "layout/base.html" %}
 
 {% block title %}
@@ -8,18 +9,29 @@ Appointments
 
 <div class="container-fluid">
 
+    <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
 
         <div>
             <h3 class="fw-bold">
                 <i class="fa-solid fa-calendar-check text-primary"></i>
-                Appointment Management
+                {% if current_user.is_doctor %}
+                    My Appointments
+                {% else %}
+                    Appointment Management
+                {% endif %}
             </h3>
+
             <p class="text-muted mb-0">
-                Manage all hospital appointments
+                {% if current_user.is_doctor %}
+                    View and manage your assigned appointments
+                {% else %}
+                    Manage all hospital appointments
+                {% endif %}
             </p>
         </div>
 
+        {% if current_user.has_role('admin', 'receptionist') %}
         <a href="{{ url_for('appointment.add_appointment') }}"
            class="btn btn-primary">
 
@@ -27,27 +39,25 @@ Appointments
             Book Appointment
 
         </a>
+        {% endif %}
 
     </div>
 
     <!-- Search -->
-
     <div class="card shadow-sm border-0 mb-4">
-
         <div class="card-body">
 
             <input
-                    type="text"
-                    class="form-control"
-                    id="searchInput"
-                    placeholder="Search appointment...">
+                type="text"
+                class="form-control"
+                id="searchInput"
+                placeholder="Search appointment..."
+            >
 
         </div>
-
     </div>
 
     <!-- Appointment Table -->
-
     <div class="card shadow-sm border-0">
 
         <div class="card-body table-responsive">
@@ -57,31 +67,18 @@ Appointments
 
                 <thead class="table-primary">
 
-                <tr>
-
-                    <th>No</th>
-
-                    <th>Patient</th>
-
-                    <th>Doctor</th>
-
-                    <th>Date</th>
-
-                    <th>Time</th>
-
-                    <th>Visit</th>
-
-                    <th>Token</th>
-
-                    <th>Fee</th>
-
-                    <th>Status</th>
-
-                    <th width="220">
-                        Action
-                    </th>
-
-                </tr>
+                    <tr>
+                        <th>No</th>
+                        <th>Patient</th>
+                        <th>Doctor</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Visit</th>
+                        <th>Token</th>
+                        <th>Fee</th>
+                        <th>Status</th>
+                        <th width="260">Action</th>
+                    </tr>
 
                 </thead>
 
@@ -89,141 +86,221 @@ Appointments
 
                 {% for appointment in appointments %}
 
-                <tr>
+                    <tr>
 
-                    <td>
+                        <td>
+                            {{ appointment.appointment_no }}
+                        </td>
 
-                        {{ appointment.appointment_no }}
+                        <td>
+                            {{ appointment.patient.user.full_name }}
+                        </td>
 
-                    </td>
+                        <td>
+                            Dr. {{ appointment.doctor.user.full_name }}
+                        </td>
 
-                    <td>
+                        <td>
+                            {{ appointment.appointment_date.strftime("%d-%m-%Y") }}
+                        </td>
 
-                        {{ appointment.patient.user.full_name }}
+                        <td>
+                            {{ appointment.appointment_time.strftime("%I:%M %p") }}
+                        </td>
 
-                    </td>
+                        <td>
+                            <span class="badge bg-info">
+                                {{ appointment.visit_type }}
+                            </span>
+                        </td>
 
-                    <td>
+                        <td>
+                            {{ appointment.token_number }}
+                        </td>
 
-                        Dr.
-                        {{ appointment.doctor.user.full_name }}
+                        <td>
+                            ₹ {{ "%.2f"|format(appointment.fee or 0) }}
+                        </td>
 
-                    </td>
+                        <td>
 
-                    <td>
+                            {% if appointment.status == "Pending" %}
 
-                        {{ appointment.appointment_date.strftime("%d-%m-%Y") }}
+                                <span class="badge bg-warning text-dark">
+                                    Pending
+                                </span>
 
-                    </td>
+                            {% elif appointment.status == "Confirmed" %}
 
-                    <td>
+                                <span class="badge bg-primary">
+                                    Confirmed
+                                </span>
 
-                        {{ appointment.appointment_time.strftime("%I:%M %p") }}
+                            {% elif appointment.status == "Completed" %}
 
-                    </td>
+                                <span class="badge bg-success">
+                                    Completed
+                                </span>
 
-                    <td>
+                            {% else %}
 
-                        <span class="badge bg-info">
+                                <span class="badge bg-danger">
+                                    Cancelled
+                                </span>
 
-                            {{ appointment.visit_type }}
+                            {% endif %}
 
-                        </span>
+                        </td>
 
-                    </td>
+                        <td>
 
-                    <td>
+                            <!-- View -->
+                            <a href="{{ url_for(
+                                'appointment.view_appointment',
+                                id=appointment.id
+                            ) }}"
+                               class="btn btn-sm btn-info"
+                               title="View Appointment">
 
-                        {{ appointment.token_number }}
+                                <i class="fa fa-eye"></i>
 
-                    </td>
+                            </a>
 
-                    <td>
+                            {% if current_user.has_role('admin', 'receptionist') %}
 
-                        ₹ {{ "%.2f"|format(appointment.fee) }}
+                                <!-- Edit -->
+                                <a href="{{ url_for(
+                                    'appointment.edit_appointment',
+                                    id=appointment.id
+                                ) }}"
+                                   class="btn btn-sm btn-warning"
+                                   title="Edit Appointment">
 
-                    </td>
+                                    <i class="fa fa-edit"></i>
 
-                    <td>
+                                </a>
 
-                        {% if appointment.status=="Pending" %}
+                                <!-- Delete -->
+                                <form method="POST"
+                                      action="{{ url_for(
+                                          'appointment.delete_appointment',
+                                          id=appointment.id
+                                      ) }}"
+                                      class="d-inline"
+                                      onsubmit="return confirm('Delete this appointment?')">
 
-                        <span class="badge bg-warning text-dark">
+                                    <input type="hidden"
+                                           name="csrf_token"
+                                           value="{{ csrf_token() }}">
 
-                            Pending
+                                    <button type="submit"
+                                            class="btn btn-sm btn-danger"
+                                            title="Delete Appointment">
 
-                        </span>
+                                        <i class="fa fa-trash"></i>
 
-                        {% elif appointment.status=="Confirmed" %}
+                                    </button>
 
-                        <span class="badge bg-primary">
+                                </form>
 
-                            Confirmed
+                            {% endif %}
 
-                        </span>
+                            <!-- Doctor / Admin Status Actions -->
+                            {% if appointment.status == "Pending" %}
 
-                        {% elif appointment.status=="Completed" %}
+                                <form method="POST"
+                                      action="{{ url_for(
+                                          'appointment.change_status',
+                                          id=appointment.id,
+                                          status='Confirmed'
+                                      ) }}"
+                                      class="d-inline">
 
-                        <span class="badge bg-success">
+                                    <input type="hidden"
+                                           name="csrf_token"
+                                           value="{{ csrf_token() }}">
 
-                            Completed
+                                    <button type="submit"
+                                            class="btn btn-sm btn-success"
+                                            title="Confirm Appointment">
 
-                        </span>
+                                        <i class="fa fa-check"></i>
 
-                        {% else %}
+                                    </button>
 
-                        <span class="badge bg-danger">
+                                </form>
 
-                            Cancelled
+                            {% elif appointment.status == "Confirmed" %}
 
-                        </span>
+                                <form method="POST"
+                                      action="{{ url_for(
+                                          'appointment.change_status',
+                                          id=appointment.id,
+                                          status='Completed'
+                                      ) }}"
+                                      class="d-inline">
 
-                        {% endif %}
+                                    <input type="hidden"
+                                           name="csrf_token"
+                                           value="{{ csrf_token() }}">
 
-                    </td>
+                                    <button type="submit"
+                                            class="btn btn-sm btn-success"
+                                            title="Mark Completed">
 
-                    <td>
+                                        <i class="fa fa-check-double"></i>
 
-                        <a href="{{ url_for('appointment.view_appointment',id=appointment.id) }}"
-                           class="btn btn-sm btn-info">
+                                    </button>
 
-                            <i class="fa fa-eye"></i>
+                                </form>
 
-                        </a>
+                            {% endif %}
 
-                        <a href="{{ url_for('appointment.edit_appointment',id=appointment.id) }}"
-                           class="btn btn-sm btn-warning">
+                            {% if appointment.status in ["Pending", "Confirmed"] %}
 
-                            <i class="fa fa-edit"></i>
+                                <form method="POST"
+                                      action="{{ url_for(
+                                          'appointment.change_status',
+                                          id=appointment.id,
+                                          status='Cancelled'
+                                      ) }}"
+                                      class="d-inline"
+                                      onsubmit="return confirm('Cancel this appointment?')">
 
-                        </a>
+                                    <input type="hidden"
+                                           name="csrf_token"
+                                           value="{{ csrf_token() }}">
 
-                        <a href="{{ url_for('appointment.delete_appointment',id=appointment.id) }}"
-                           class="btn btn-sm btn-danger"
-                           onclick="return confirm('Delete this appointment?')">
+                                    <button type="submit"
+                                            class="btn btn-sm btn-outline-danger"
+                                            title="Cancel Appointment">
 
-                            <i class="fa fa-trash"></i>
+                                        <i class="fa fa-times"></i>
 
-                        </a>
+                                    </button>
 
-                    </td>
+                                </form>
 
-                </tr>
+                            {% endif %}
+
+                        </td>
+
+                    </tr>
 
                 {% else %}
 
-                <tr>
+                    <tr>
 
-                    <td colspan="10"
-                        class="text-center py-5">
+                        <td colspan="10"
+                            class="text-center py-5">
 
-                        <i class="fa-solid fa-calendar-xmark fa-3x text-secondary mb-3"></i>
+                            <i class="fa-solid fa-calendar-xmark fa-3x text-secondary mb-3"></i>
 
-                        <h5>No Appointments Found</h5>
+                            <h5>No Appointments Found</h5>
 
-                    </td>
+                        </td>
 
-                </tr>
+                    </tr>
 
                 {% endfor %}
 
@@ -239,22 +316,31 @@ Appointments
 
 {% endblock %}
 
+
 {% block js %}
 
 <script>
 
-document.getElementById("searchInput").addEventListener("keyup", function () {
+document.addEventListener("DOMContentLoaded", function () {
 
-    let value = this.value.toLowerCase();
+    const searchInput = document.getElementById("searchInput");
 
-    let rows = document.querySelectorAll("#appointmentTable tbody tr");
+    searchInput.addEventListener("keyup", function () {
 
-    rows.forEach(function (row) {
+        let value = this.value.toLowerCase();
 
-        row.style.display =
-            row.innerText.toLowerCase().includes(value)
-            ? ""
-            : "none";
+        let rows = document.querySelectorAll(
+            "#appointmentTable tbody tr"
+        );
+
+        rows.forEach(function (row) {
+
+            row.style.display =
+                row.innerText.toLowerCase().includes(value)
+                ? ""
+                : "none";
+
+        });
 
     });
 

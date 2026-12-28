@@ -1,6 +1,6 @@
 import os
 from uuid import uuid4
-
+from datetime import datetime
 from flask import (
     Blueprint,
     render_template,
@@ -111,10 +111,17 @@ def dashboard():
         doctor_id=doctor_data.id
     ).count()
 
+    today = datetime.now().date()
+
     today_appointments = (
         Appointment.query
-        .filter_by(doctor_id=doctor_data.id)
-        .order_by(Appointment.appointment_date.asc())
+        .filter(
+            Appointment.doctor_id == doctor_data.id,
+            Appointment.appointment_date == today
+        )
+        .order_by(
+            Appointment.appointment_time.asc()
+        )
         .limit(10)
         .all()
     )
@@ -248,24 +255,23 @@ def add_doctor():
         db.session.add(user)
         db.session.flush()
 
-        doctor_data = Doctor(
-            user_id=user.id,
-            department_id=department_id,
-            doctor_code=f"DOC{user.id:04d}",
-            qualification=qualification,
-            specialization=specialization,
-            experience=experience,
-            consultation_fee=consultation_fee,
-            available_days=available_days,
-            available_time=available_time,
-            address=address,
-            photo=photo,
-            status=status
-        )
+        doctor_data = Doctor()
+
+        doctor_data.user_id = user.id
+        doctor_data.department_id = department_id
+        doctor_data.doctor_code = f"DOC{user.id:04d}"
+        doctor_data.qualification = qualification
+        doctor_data.specialization = specialization
+        doctor_data.experience = experience
+        doctor_data.consultation_fee = consultation_fee
+        doctor_data.available_days = available_days
+        doctor_data.available_time = available_time
+        doctor_data.address = address
+        doctor_data.photo = photo
+        doctor_data.status = status
 
         db.session.add(doctor_data)
         db.session.commit()
-
         flash(
             "Doctor added successfully.",
             "success"
