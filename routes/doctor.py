@@ -176,6 +176,7 @@ def profile(id):
 # Add Doctor
 # ==========================
 
+
 @doctor.route("/add", methods=["GET", "POST"])
 @login_required
 def add_doctor():
@@ -206,15 +207,8 @@ def add_doctor():
         status = request.form.get("status") == "1"
 
         if User.query.filter_by(email=email).first():
-
-            flash(
-                "Email already exists.",
-                "danger"
-            )
-
-            return redirect(
-                url_for("doctor.add_doctor")
-            )
+            flash("Email already exists.", "danger")
+            return redirect(url_for("doctor.add_doctor"))
 
         photo = "default-doctor.png"
 
@@ -223,9 +217,7 @@ def add_doctor():
         if file and file.filename:
 
             filename = secure_filename(file.filename)
-
             extension = filename.rsplit(".", 1)[1].lower()
-
             filename = f"{uuid4().hex}.{extension}"
 
             upload_folder = os.path.join(
@@ -237,10 +229,7 @@ def add_doctor():
 
             os.makedirs(upload_folder, exist_ok=True)
 
-            file.save(
-                os.path.join(upload_folder, filename)
-            )
-
+            file.save(os.path.join(upload_folder, filename))
             photo = filename
 
         user = User(
@@ -272,19 +261,25 @@ def add_doctor():
 
         db.session.add(doctor_data)
         db.session.commit()
-        flash(
-            "Doctor added successfully.",
-            "success"
-        )
 
-        return redirect(
-            url_for("doctor.list_doctors")
-        )
+        flash("Doctor added successfully.", "success")
 
-    return render_template(
-        "doctor/add.html",
-        departments=departments
+        return redirect(url_for("doctor.list_doctors"))
+
+    response = current_app.make_response(
+        render_template(
+            "doctor/add.html",
+            departments=departments
+        )
     )
+
+    response.headers["Cache-Control"] = (
+        "no-store, no-cache, must-revalidate, max-age=0"
+    )
+    response.headers["Pragma"] = "no-cache"
+
+    return response
+
 
 # ==========================
 # Edit Doctor

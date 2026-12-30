@@ -18,6 +18,7 @@ def create_app():
             "CSRF validation failed: %s",
             error.description
         )
+
         return render_template(
             "errors/400.html",
             error=error.description
