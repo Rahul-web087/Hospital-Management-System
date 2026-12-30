@@ -13,6 +13,7 @@ class Config:
     # CSRF Protection
     WTF_CSRF_ENABLED = True
     WTF_CSRF_TIME_LIMIT = 3600
+    WTF_CSRF_SSL_STRICT = True
 
 
 # class Config:
@@ -65,6 +66,9 @@ class Config:
 
     # Session
     SESSION_PERMANENT = False
+
+    SESSION_COOKIE_SECURE = True
+
 
     # Cookies
     SESSION_COOKIE_HTTPONLY = True

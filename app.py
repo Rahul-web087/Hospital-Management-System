@@ -1,5 +1,6 @@
 from flask import Flask, render_template
 from extensions import csrf
+from flask_wtf.csrf import CSRFError
 # import cloudinary_config
 
 from config import Config
@@ -10,6 +11,17 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
     csrf.init_app(app)
+
+    @app.errorhandler(CSRFError)
+    def handle_csrf_error(error):
+        app.logger.error(
+            "CSRF validation failed: %s",
+            error.description
+        )
+        return render_template(
+            "errors/400.html",
+            error=error.description
+        ), 400
 
     # Initialize Extensions
     db.init_app(app)
