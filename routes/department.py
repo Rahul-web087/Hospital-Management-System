@@ -1,4 +1,14 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+
+from flask import (
+    Blueprint,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    flash,
+    abort
+)
+from flask_login import login_required, current_user
 
 from extensions import db
 from models.department import Department
@@ -11,8 +21,18 @@ department = Blueprint(
 )
 
 
+# Admin access protection
+def check_admin():
+    if not current_user.is_admin:
+        abort(403)
+
+
+# List Departments
 @department.route("/")
+@login_required
 def list_departments():
+
+    check_admin()
 
     departments = Department.query.order_by(
         Department.name.asc()
@@ -24,70 +44,83 @@ def list_departments():
     )
 
 
+# Add Department
 @department.route("/add", methods=["GET", "POST"])
+@login_required
 def add_department():
+
+    check_admin()
 
     if request.method == "POST":
 
-        name = request.form.get("name")
-        description = request.form.get("description")
+        name = request.form.get("name", "").strip()
+        description = request.form.get("description", "").strip()
 
-        if Department.query.filter_by(name=name).first():
+        if not name:
+            flash("Department name is required.", "danger")
+            return redirect(url_for("department.add_department"))
 
-            flash(
-                "Department already exists.",
-                "danger"
-            )
+        existing = Department.query.filter_by(name=name).first()
 
-            return redirect(
-                url_for("department.add_department")
-            )
+        if existing:
+            flash("Department already exists.", "danger")
+            return redirect(url_for("department.add_department"))
 
-        department = Department(
+        new_department = Department(
             name=name,
             description=description
         )
 
-        db.session.add(department)
+        db.session.add(new_department)
         db.session.commit()
 
-        flash(
-            "Department added successfully.",
-            "success"
-        )
+        flash("Department added successfully.", "success")
 
         return redirect(
             url_for("department.list_departments")
         )
 
-    return render_template(
-        "department/add.html"
-    )
+    return render_template("department/add.html")
 
 
+# Edit Department
 @department.route("/edit/<int:id>", methods=["GET", "POST"])
+@login_required
 def edit_department(id):
 
-    department = Department.query.get_or_404(id)
+    check_admin()
+
+    department_data = Department.query.get_or_404(id)
 
     if request.method == "POST":
 
-        department.name = request.form.get("name")
+        name = request.form.get("name", "").strip()
+        description = request.form.get("description", "").strip()
 
-        department.description = request.form.get("description")
+        if not name:
+            flash("Department name is required.", "danger")
+            return redirect(
+                url_for("department.edit_department", id=id)
+            )
 
-        department.status = (
-            True
-            if request.form.get("status")
-            else False
-        )
+        existing = Department.query.filter(
+            Department.name == name,
+            Department.id != id
+        ).first()
+
+        if existing:
+            flash("Another department already uses this name.", "danger")
+            return redirect(
+                url_for("department.edit_department", id=id)
+            )
+
+        department_data.name = name
+        department_data.description = description
+        department_data.status = bool(request.form.get("status"))
 
         db.session.commit()
 
-        flash(
-            "Department updated successfully.",
-            "success"
-        )
+        flash("Department updated successfully.", "success")
 
         return redirect(
             url_for("department.list_departments")
@@ -95,23 +128,32 @@ def edit_department(id):
 
     return render_template(
         "department/edit.html",
-        department=department
+        department=department_data
     )
 
 
-@department.route("/delete/<int:id>")
+# Delete Department - POST only
+@department.route("/delete/<int:id>", methods=["POST"])
+@login_required
 def delete_department(id):
 
-    department = Department.query.get_or_404(id)
+    check_admin()
 
-    db.session.delete(department)
+    department_data = Department.query.get_or_404(id)
 
-    db.session.commit()
+    try:
+        db.session.delete(department_data)
+        db.session.commit()
 
-    flash(
-        "Department deleted successfully.",
-        "success"
-    )
+        flash("Department deleted successfully.", "success")
+
+    except Exception:
+        db.session.rollback()
+
+        flash(
+            "Unable to delete department. It may be linked to existing doctors.",
+            "danger"
+        )
 
     return redirect(
         url_for("department.list_departments")

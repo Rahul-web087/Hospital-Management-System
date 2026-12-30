@@ -1,3 +1,4 @@
+
 {% extends "layout/base.html" %}
 
 {% block title %}
@@ -17,11 +18,8 @@ Add Department
                 <div class="card-header bg-primary text-white">
 
                     <h4 class="mb-0">
-
                         <i class="fas fa-building me-2"></i>
-
                         Add New Department
-
                     </h4>
 
                 </div>
@@ -30,32 +28,39 @@ Add Department
 
                     <form method="POST">
 
+                        <!-- CSRF Protection -->
+                        <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="{{ csrf_token() }}">
+
+                        <!-- Department Name -->
                         <div class="mb-3">
 
-                            <label class="form-label">
-
+                            <label for="name" class="form-label">
                                 Department Name
-
                             </label>
 
                             <input
                                 type="text"
+                                id="name"
                                 name="name"
                                 class="form-control"
                                 placeholder="Enter Department Name"
+                                maxlength="100"
                                 required>
 
                         </div>
 
+                        <!-- Description -->
                         <div class="mb-3">
 
-                            <label class="form-label">
-
+                            <label for="description" class="form-label">
                                 Description
-
                             </label>
 
                             <textarea
+                                id="description"
                                 name="description"
                                 class="form-control"
                                 rows="5"
@@ -63,15 +68,19 @@ Add Department
 
                         </div>
 
+                        <!-- Department Status -->
                         <div class="form-check form-switch mb-4">
 
                             <input
                                 class="form-check-input"
                                 type="checkbox"
+                                id="status"
                                 name="status"
                                 checked>
 
-                            <label class="form-check-label">
+                            <label
+                                class="form-check-label"
+                                for="status">
 
                                 Active Department
 
@@ -79,13 +88,14 @@ Add Department
 
                         </div>
 
+                        <!-- Buttons -->
                         <div class="d-flex justify-content-between">
 
-                            <a href="{{ url_for('department.list_departments') }}"
-                               class="btn btn-secondary">
+                            <a
+                                href="{{ url_for('department.list_departments') }}"
+                                class="btn btn-secondary">
 
                                 <i class="fas fa-arrow-left me-2"></i>
-
                                 Back
 
                             </a>
@@ -95,7 +105,6 @@ Add Department
                                 class="btn btn-primary">
 
                                 <i class="fas fa-save me-2"></i>
-
                                 Save Department
 
                             </button>

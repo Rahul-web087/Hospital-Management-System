@@ -1,3 +1,4 @@
+
 {% extends "layout/base.html" %}
 
 {% block title %}
@@ -9,33 +10,29 @@ Edit Department
 <div class="container-fluid">
 
     <div class="row justify-content-center">
-
         <div class="col-lg-8">
 
             <div class="card shadow-sm">
 
                 <div class="card-header bg-warning">
-
                     <h4 class="mb-0">
-
                         <i class="fas fa-pen me-2"></i>
-
                         Edit Department
-
                     </h4>
-
                 </div>
 
                 <div class="card-body">
 
                     <form method="POST">
 
+                        <!-- CSRF Protection -->
+                        <input type="hidden"
+                               name="csrf_token"
+                               value="{{ csrf_token() }}">
+
                         <div class="mb-3">
-
                             <label class="form-label">
-
                                 Department Name
-
                             </label>
 
                             <input
@@ -43,23 +40,20 @@ Edit Department
                                 name="name"
                                 class="form-control"
                                 value="{{ department.name }}"
+                                placeholder="Enter department name"
                                 required>
-
                         </div>
 
                         <div class="mb-3">
-
                             <label class="form-label">
-
                                 Description
-
                             </label>
 
                             <textarea
                                 name="description"
                                 class="form-control"
-                                rows="5">{{ department.description }}</textarea>
-
+                                rows="5"
+                                placeholder="Department description">{{ department.description or '' }}</textarea>
                         </div>
 
                         <div class="form-check form-switch mb-4">
@@ -68,12 +62,11 @@ Edit Department
                                 class="form-check-input"
                                 type="checkbox"
                                 name="status"
+                                id="status"
                                 {% if department.status %}checked{% endif %}>
 
-                            <label class="form-check-label">
-
+                            <label class="form-check-label" for="status">
                                 Active Department
-
                             </label>
 
                         </div>
@@ -82,21 +75,15 @@ Edit Department
 
                             <a href="{{ url_for('department.list_departments') }}"
                                class="btn btn-secondary">
-
                                 <i class="fas fa-arrow-left me-2"></i>
-
                                 Back
-
                             </a>
 
                             <button
                                 type="submit"
                                 class="btn btn-warning">
-
                                 <i class="fas fa-save me-2"></i>
-
                                 Update Department
-
                             </button>
 
                         </div>
@@ -104,11 +91,9 @@ Edit Department
                     </form>
 
                 </div>
-
             </div>
 
         </div>
-
     </div>
 
 </div>
